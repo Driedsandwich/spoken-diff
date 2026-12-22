@@ -17,6 +17,9 @@ inputs:
     description: Page paths, one per line, relative to both sources.
     required: false
     default: /
+  comment-token:
+    description: Optional token for posting the sticky comment. Defaults to the workflow token.
+    required: false
 runs:
   using: composite
   steps:
@@ -63,5 +66,7 @@ runs:
         HEAR_REPORT_DIRECTORY: ${{ steps.capture.outputs.directory }}
         HEAR_AUDIO_STATUS: ${{ steps.capture.outputs.audio }}
         HEAR_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
-        HEAR_TOKEN: ${{ github.token }}
+        HEAR_TOKEN: ${{ inputs.comment-token || github.token }}
+        HEAR_BUILTIN_TOKEN: ${{ inputs.comment-token == '' }}
+        HEAR_PAGE_FAILURES: ${{ steps.capture.outputs.failed }}
       run: node "$GITHUB_ACTION_PATH/src/action.ts" publish

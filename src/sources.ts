@@ -26,13 +26,20 @@ async function fileInside(root: string, pathname: string): Promise<string | unde
 }
 
 async function handle(root: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const path = decodeURIComponent(new URL(request.url ?? '/', `http://${loopback}`).pathname);
+  const url = new URL(request.url ?? '/', `http://${loopback}`);
+  const path = decodeURIComponent(url.pathname);
   if (!['GET', 'HEAD'].includes(request.method ?? '') || path.includes('\\') || path.includes('\0')) {
     response.writeHead(400).end();
     return;
   }
   const candidate = resolve(root, `.${path}`);
-  const file = await fileInside(root, candidate) ?? await fileInside(root, resolve(candidate, 'index.html'))
+  const direct = await fileInside(root, candidate);
+  const index = direct ? undefined : await fileInside(root, resolve(candidate, 'index.html'));
+  if (index && !url.pathname.endsWith('/')) {
+    response.writeHead(308, { Location: `./${url.pathname.split('/').at(-1)}/${url.search}` }).end();
+    return;
+  }
+  const file = direct ?? index
     ?? (!extname(path) && !path.endsWith('/') && request.headers.accept?.includes('text/html')
       ? await fileInside(root, `${candidate}.html`) : undefined);
 

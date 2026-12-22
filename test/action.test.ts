@@ -15,7 +15,8 @@ it('publishes the job summary and artifact link when a pull request token cannot
   const server = createServer(async (request, response) => {
     methods.push(request.method ?? '');
     if (request.method === 'GET') {
-      response.writeHead(200, { 'content-type': 'application/json' }).end('[]');
+      response.writeHead(200, { 'content-type': 'application/json' })
+        .end(request.url === '/user' ? '{"login":"review-bot"}' : '[]');
     } else {
       for await (const _ of request) { /* Drain the attempted comment. */ }
       response.writeHead(403).end();
@@ -41,7 +42,7 @@ it('publishes the job summary and artifact link when a pull request token cannot
         GITHUB_EVENT_NAME: 'pull_request', GITHUB_API_URL: origin,
         GITHUB_REPOSITORY: 'example/shop', GITHUB_SERVER_URL: origin },
     });
-    expect(methods).toEqual(['GET', 'POST']);
+    expect(methods).toEqual(['GET', 'GET', 'POST']);
     const markdown = await readFile(summary, 'utf8');
     expect(markdown).toContain('no changes detected');
     expect(markdown).toContain('before and after audio clips');

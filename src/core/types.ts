@@ -15,6 +15,7 @@ export interface States {
 export interface Identity {
   id?: string;
   path?: string;
+  tag?: string;
   /** Native form-control name, used as a hint when it distinguishes similar controls. */
   controlName?: string;
 }
@@ -55,6 +56,16 @@ export interface Announcement {
   level?: number;
   context: ReadingContext;
   phrase: string;
+  /** Capture-local control named by this text's native label. */
+  labelFor?: string;
+  /** Capture-local owners used to compare list items and table rows as units. */
+  collection?: {
+    list?: string;
+    item?: string;
+    table?: string;
+    row?: string;
+    explicitRow?: boolean;
+  };
   rectangle?: ScreenshotRectangle;
   /** Visible text used to identify a click target in diagnostics. */
   hint?: string;
@@ -64,6 +75,8 @@ export interface TabOrder {
   entries: Announcement[];
   /** Candidate click targets with no observed keyboard route in a completed probe. */
   unreachable: Announcement[];
+  /** Non-Tab stops inside a composite with an observed Tab stop. */
+  widgetMembers?: Announcement[];
   status: 'complete' | 'trap' | 'limit';
   /** One observed cycle, without repeating the closing stop. */
   cycle: Announcement[];
@@ -74,10 +87,12 @@ export interface Transcript {
   reading: Announcement[];
   tab: TabOrder;
   warnings?: CaptureWarning[];
+  durationMs?: number;
+  resourceFailures?: { count: number; addresses: string[]; crossOriginScript: boolean };
 }
 
 export type CaptureWarning = 'frames' | 'closed-shadow' | 'live-regions' | 'reading-changed'
-  | 'replay-changed' | 'resource-failed' | 'script-error';
+  | 'replay-changed' | 'resource-failed' | 'script-error' | 'settle-limit' | 'composite-keyboard';
 
 export type ComparisonWarning = 'same-source-varies' | 'ambiguous-replacement' | 'competing-matches'
   | 'ambiguous-focus' | 'repeated-announcement-count';
@@ -94,6 +109,10 @@ export interface SnapshotNode {
   level?: number;
   row?: number;
   column?: number;
+  rowSpan?: number;
+  columnSpan?: number;
+  rowGroup?: string;
+  labelFor?: string;
   ignored?: boolean;
   hidden?: boolean;
   focusable?: boolean;
@@ -119,7 +138,13 @@ export type ChangeKind =
   | 'name lost' | 'name gained' | 'name changed' | 'role changed'
   | 'description lost' | 'description gained' | 'description changed'
   | 'heading level changed' | 'order moved' | 'item vanished' | 'item new'
-  | 'state changed' | 'context changed' | 'now unreachable by keyboard' | 'focus trap';
+  | 'state changed' | 'context changed' | 'now unreachable by keyboard' | 'focus trap'
+  | 'page added' | 'page removed';
+
+export interface PageIssue {
+  side: 'before' | 'after';
+  reason: string;
+}
 
 export interface Change {
   kind: ChangeKind;
@@ -136,4 +161,7 @@ export interface PageReport {
   after: Transcript;
   changes: Change[];
   warnings?: ComparisonWarning[];
+  status?: 'added' | 'removed' | 'failed';
+  issues?: PageIssue[];
+  durationMs?: number;
 }

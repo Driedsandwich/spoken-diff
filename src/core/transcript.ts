@@ -7,6 +7,7 @@ const tables = new Set(['table', 'grid', 'treegrid']);
 const cells = new Set(['cell', 'gridcell', 'rowheader', 'columnheader']);
 const lists = new Set(['list', 'listbox', 'directory', 'menu', 'menubar']);
 const items = new Set(['listitem', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio']);
+const composites = new Set(['tablist', 'menu', 'menubar', 'radiogroup', 'listbox', 'tree', 'grid', 'treegrid', 'toolbar']);
 const wrappers = new Set([
   'RootWebArea', 'WebArea', 'none', 'presentation', 'InlineTextBox', 'LineBreak', 'ListMarker',
   'paragraph', 'LabelText', 'strong', 'emphasis', 'mark', 'contentDeletion', 'contentInsertion',
@@ -39,6 +40,14 @@ export function phraseForState(key: keyof States, value: States[keyof States]): 
   return typeof value === 'string' ? `current ${value}` : value ? 'current' : 'not current';
 }
 
+export function spokenState(
+  role: string, key: keyof States, value: States[keyof States], hasSelectedOption = false,
+): string | undefined {
+  if (value === false && (key === 'readOnly' || key === 'required' || key === 'disabled'
+    || key === 'invalid' || key === 'current' || (key === 'selected' && role === 'option' && !hasSelectedOption))) return undefined;
+  return phraseForState(key, value);
+}
+
 /** Collapse whitespace and discard control and bidirectional formatting characters. */
 export function cleanText(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ')
@@ -50,7 +59,7 @@ export function roleLabel(role: string): string {
 }
 
 /** Render the speech approximation without Markdown or browser dependencies. */
-export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>): string {
+export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>, hasSelectedOption = false): string {
   const { role, name, description, states, level, context } = entry;
   const parts = [role === 'row' && context.table?.row ? `row ${context.table.row}` : roleLabel(role)];
   if (level !== undefined) parts.push(`level ${level}`);
@@ -59,7 +68,7 @@ export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>): string 
   else if (textOwners.has(role) || /^(textbox|searchbox|combobox|spinbutton|slider)$/.test(role)) parts.push('no name');
 
   for (const key of stateKeys) {
-    const phrase = phraseForState(key, states[key]);
+    const phrase = spokenState(role, key, states[key], hasSelectedOption);
     if (phrase) parts.push(phrase);
   }
   const list = context.list;
@@ -90,12 +99,42 @@ interface Scope {
   table?: SnapshotNode;
   row?: SnapshotNode;
   cell?: SnapshotNode;
+  widget?: SnapshotNode;
+  optionGroup?: SnapshotNode;
+  labelFor?: string;
   ownsText?: boolean;
   hidden?: boolean;
 }
 
 interface Position {
   index: number;
+}
+
+interface TableColumns {
+  occupied: Map<number, { until: number; group?: string }>;
+  next: number;
+}
+
+function placeCell(node: SnapshotNode, row: SnapshotNode, rowIndex: number, columns: TableColumns): number {
+  const span = node.columnSpan ?? 1;
+  let column = node.column ?? columns.next;
+  if (node.column === undefined) {
+    for (let offset = 0; offset < span;) {
+      const occupied = columns.occupied.get(column + offset);
+      if (occupied && occupied.until > rowIndex && (!occupied.group || occupied.group === row.rowGroup)) {
+        column += offset + 1;
+        offset = 0;
+      } else {
+        offset++;
+      }
+    }
+  }
+  const until = node.rowSpan === 0 ? Infinity : rowIndex + (node.rowSpan ?? 1);
+  for (let offset = 0; offset < span; offset++) {
+    columns.occupied.set(column + offset, { until, ...(node.rowGroup && { group: node.rowGroup }) });
+  }
+  columns.next = column + span;
+  return column;
 }
 
 function nextPosition(counts: Map<string, number>, key: string): Position {
@@ -110,12 +149,14 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
   const scopes = new Map<string, Scope>();
   const listSizes = new Map<string, number>();
   const rowCounts = new Map<string, number>();
-  const columnCounts = new Map<string, number>();
+  const tableColumns = new Map<string, TableColumns>();
   const itemPositions = new Map<string, Position>();
   const rowPositions = new Map<string, Position>();
-  const cellPositions = new Map<string, Position>();
+  const cellPositions = new Map<string, number>();
   const columnHeaders = new Map<string, string>();
   const rowHeaders = new Map<string, string>();
+  const selectedOptionGroups = new Set<string>();
+  const widgetParents = new Map<string, string>();
 
   for (const node of snapshot.nodes) {
     const parent = node.parent === undefined ? undefined : scopes.get(node.parent);
@@ -125,6 +166,12 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
     if (node.ignored || scope.hidden) continue;
 
     if (landmarks.has(node.role)) scope.landmark = node;
+    if (composites.has(node.role)) {
+      if (scope.widget) widgetParents.set(node.key, scope.widget.key);
+      scope.widget = node;
+    }
+    if (node.role === 'listbox' || node.role === 'MenuListPopup') scope.optionGroup = node;
+    if (node.role === 'option' && node.states?.selected && scope.optionGroup) selectedOptionGroups.add(scope.optionGroup.key);
     if (lists.has(node.role)) {
       scope.list = node;
       delete scope.item;
@@ -135,6 +182,7 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
     }
     if (tables.has(node.role)) {
       scope.table = node;
+      tableColumns.set(node.key, { occupied: new Map(), next: 1 });
       delete scope.row;
       delete scope.cell;
     }
@@ -142,19 +190,25 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
       scope.row = node;
       delete scope.cell;
       rowPositions.set(node.key, nextPosition(rowCounts, scope.table.key));
+      tableColumns.get(scope.table.key)!.next = node.column ?? 1;
     }
     if (cells.has(node.role) && scope.row && scope.table) {
       scope.cell = node;
-      const position = nextPosition(columnCounts, scope.row.key);
-      cellPositions.set(node.key, position);
+      const row = scope.row.row ?? rowPositions.get(scope.row.key)!.index;
+      const column = placeCell(node, scope.row, row, tableColumns.get(scope.table.key)!);
+      cellPositions.set(node.key, column);
       if (node.role === 'columnheader' && node.name) {
-        const key = `${scope.table.key}/${node.column ?? position.index}`;
-        if (!columnHeaders.has(key)) columnHeaders.set(key, node.name);
+        for (let offset = 0; offset < (node.columnSpan ?? 1); offset++) {
+          const key = `${scope.table.key}/${column + offset}`;
+          if (!columnHeaders.has(key)) columnHeaders.set(key, node.name);
+        }
       }
       if (node.role === 'rowheader' && node.name && !rowHeaders.has(scope.row.key)) {
         rowHeaders.set(scope.row.key, node.name);
       }
     }
+    if (node.labelFor) scope.labelFor = node.labelFor;
+    else if (node.key === scope.labelFor) delete scope.labelFor;
     if (textOwners.has(node.role) && node.name) scope.ownsText = true;
   }
 
@@ -173,7 +227,7 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
     }
     if (scope.table) {
       const row = scope.row && (scope.row.row ?? rowPositions.get(scope.row.key)?.index);
-      const column = scope.cell && (scope.cell.column ?? cellPositions.get(scope.cell.key)?.index);
+      const column = scope.cell && cellPositions.get(scope.cell.key);
       const rowHeader = scope.row && rowHeaders.get(scope.row.key);
       const columnHeader = column && columnHeaders.get(`${scope.table.key}/${column}`);
       context.table = {
@@ -190,11 +244,19 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
       name: exposed ? cleanText(node.name) : '',
       ...(description && { description }),
       states: exposed ? node.states ?? {} : {}, context: exposed ? context : {},
+      ...(exposed && node.role === 'StaticText' && scope.labelFor && { labelFor: scope.labelFor }),
+      ...(exposed && (scope.list || scope.table) && { collection: {
+        ...(scope.list && { list: scope.list.key }),
+        ...(scope.item && { item: scope.item.key }),
+        ...(scope.table && { table: scope.table.key }),
+        ...(scope.row && { row: scope.row.key, ...(scope.row.row !== undefined && { explicitRow: true }) }),
+      } }),
       ...(node.rectangle && { rectangle: node.rectangle }),
       ...(exposed && node.hint && { hint: cleanText(node.hint) }),
       ...(exposed && node.level !== undefined && { level: node.level }),
     };
-    const entry = { ...value, phrase: formatAnnouncement(value) };
+    const entry = { ...value, phrase: formatAnnouncement(value,
+      Boolean(scope.optionGroup && selectedOptionGroups.has(scope.optionGroup.key))) };
     entries.set(node.key, entry);
     return entry;
   }
@@ -209,6 +271,23 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
 
   const reached = new Set(snapshot.tab.order);
   const reachedRadios = new Set(snapshot.tab.order.map(key => nodes.get(key)?.radioGroup));
+  const reachedWidgets = new Set<string>();
+  for (const stop of reached) {
+    let widget = scopes.get(stop)?.widget?.key;
+    while (widget !== undefined && !reachedWidgets.has(widget)) {
+      reachedWidgets.add(widget);
+      widget = widgetParents.get(widget);
+    }
+  }
+  const skipped = snapshot.tab.status === 'limit' ? [] : snapshot.nodes.filter(node =>
+    node.clickable && !reached.has(node.key) && !scopes.get(node.key)?.hidden
+    && (!node.radioGroup || !reachedRadios.has(node.radioGroup)));
+  const widgetMembers = snapshot.tab.status === 'limit' ? [] : snapshot.nodes.filter(node => {
+    const scope = scopes.get(node.key);
+    return scope?.widget && reachedWidgets.has(scope.widget.key) && !scope.hidden && !reached.has(node.key)
+      && (node.clickable || node.focusable || node.role === 'gridcell' || node.role === 'row');
+  });
+  const reachable = new Set(widgetMembers);
   const blocked: SnapshotNode = { key: 'document-boundary', identity: {}, role: 'document', name: '' };
   const fromKeys = (keys: (string | null)[]) => keys.flatMap(key => {
     const node = key === null ? blocked : nodes.get(key);
@@ -218,13 +297,13 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
     reading,
     tab: {
       entries: fromKeys(snapshot.tab.order),
-      unreachable: snapshot.tab.status === 'limit' ? [] : snapshot.nodes.filter(node =>
-        node.clickable && !reached.has(node.key) && !scopes.get(node.key)?.hidden
-        && (!node.radioGroup || !reachedRadios.has(node.radioGroup)),
-      ).map(announcement),
+      unreachable: skipped.filter(node => !reachable.has(node)).map(announcement),
+      ...(widgetMembers.length > 0 && { widgetMembers: widgetMembers.map(announcement) }),
       status: snapshot.tab.status,
       cycle: fromKeys(snapshot.tab.cycle),
       presses: snapshot.tab.presses,
     },
+    ...(snapshot.nodes.some(node => !node.hidden && !node.ignored && composites.has(node.role))
+      && { warnings: ['composite-keyboard'] }),
   };
 }

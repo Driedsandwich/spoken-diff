@@ -1,38 +1,46 @@
 # Verification results
 
-The review ran 53 fixture inputs against the original and revised CLI in Chromium. [REVIEW.md](REVIEW.md) records the command, expected behavior, observed output, and disposition for each input. Separate transcript and Action capture checks used the bundled shop pages.
+All 13 reported faults reproduced. Before changing the implementation, `npm test -- test/revision.test.ts` ran 14 regression tests and recorded 14 failures. Item 4 has separate list and table tests. The custom installation-token test in `test/sticky.test.ts` also failed before its ownership lookup was added.
 
-## Checks
+| Item | Original failure | Verified result |
+| --- | --- | --- |
+| 1 | Adding Name shifted Email and Phone IDs and produced six findings. | The insertion produces one new field finding for Name. A stable Email rename produces one name change. |
+| 2 | A roving Tab stop left members in the skipped-target list. | The widget's observed Tab stop counts for its members. The all-minus-one case still reports three keyboard losses. Native select options stay out of skipped targets, and the report states that arrow keys were not tested. |
+| 3 | A removed button produced one medium reading loss. | One high finding names both reading order and Tab order. |
+| 4 | List insertion and table-row insertion produced context changes on shifted entries. | The ten-item list reports one size change and one new item. Existing table rows keep their context after insertion, even with repeated cell values. Actual list-item and row moves are reported. |
+| 5 | A spanning cell put Tel values under Mail. | The values following a colspan and a rowspan use column 3 and the Tel header. |
+| 6 | Speech included default editable, optional, and unselected states. | Speech omits those defaults and announces true read-only. The read-only and required transitions remain visible in findings. |
+| 7 | The first missing page ended the run with exit 1 and no report. | One-sided 404 and 410 responses become page additions and removals. A failed page records both affected sides in the fixture and returns exit 3 after reporting the successful page. The worker opens the same JSON. |
+| 8 | A same-origin redirect failed with HTTP 502. | Same-origin document and script redirects load. The redirect limit and the blocked cross-origin destination are reported, and the other origin receives zero requests. |
+| 9 | The page at `/docs` missed its relative script. | The directory index loads as `/docs/` and the script draws its button. |
+| 10 | Resource diagnostics omitted the failing addresses and the plain headline led with zero changed pages. | Six blocked or failed requests are counted, five addresses are shown with queries removed, and the warning explains that a blocked cross-origin script can hide a change. The CLI and browser viewer qualify incomplete results. |
+| 11 | Buttons drawn after 600 ms produced no diff or warning. | The delayed buttons are captured. A continuously changing fixture reaches the settling limit and gets a warning. Capture time is reported in milliseconds. |
+| 12 | Old clips remained beside the new text report. | Reusing the directory without audio removes the reserved clips and keeps an unrelated WAV and directory. A separate CLI run synthesized two real WAVs and verified their removal on the next run. |
+| 13 | The sticky comment lookup selected the workflow bot's marker under a different credential. | Publication updates the marked comment by the authenticated identity. Tests cover the workflow token, a custom user, and an installation token using the comment ownership check. |
+
+## Final checks
 
 | Command | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `npm run typecheck` | 1 | 0 | 0 |
-| `npm test` | 80 | 0 | 0 |
+| `npm test` | 95 | 0 | 0 |
 | `npm run build` | 1 | 0 | 0 |
 | `npm run test:smoke` | 1 | 0 | 0 |
 
-The full suite ran across seven files and included capture in Chromium. The 30 new CLI regression tests exercised the original failures and revised behavior. The original 50 tests passed before the changes. The new cases failed on the original implementation in runs of 25, 3, 1, and 1 tests. Strengthened assertions caught two intermediate failures. The duplicate-focus case still reported an inaudible move, and the duplicate-insertion case omitted its matching ambiguity. Both assertions pass in the revised suite.
+The focused rerun of `test/revision.test.ts` and `test/sticky.test.ts` passed all 19 tests, including the 15 new cases.
 
-Final verification used Node 22.24.0, Vitest 4.1.12, Chromium Headless Shell 161.0.8219.4, Vite 8.4.5, eSpeak NG 1.52.0, and FFmpeg with LAME encoding. The production build completed with Vite’s advisory about the size of the bundled viewer script.
+Verification used Node 22.24.0, Vitest 4.1.12, Chromium Headless Shell 161.0.8219.4, Vite 8.4.5, eSpeak NG 1.52.0, and FFmpeg with LAME encoding. Vite reported its advisory about the bundled viewer script size.
 
-The smoke test **opens the built viewer under a subfolder and works without requests after load** now expects the visual-only example to report zero findings in the captured data and display the before and after live-region notices. The same test also verifies the unchanged no-findings status for an older report without warnings. Its screenshot, audio, grouping, input, and offline checks remain in place.
+In two CLI runs the shop page took 2,830 ms and 2,645 ms, including the two captures per side. Audio synthesis ran separately. A local Action run with one missing page and one available page wrote the report, both scripts, and both WAVs. The publish command wrote the job summary and returned exit 3. Comment publication and permission handling were verified with simulated API responses. Hosted publication and artifact upload were outside this run.
 
-## Faults and capture limits
+## Existing tests updated for intended behavior
 
-- Alignment now preserves distinctive state, context and control-name evidence. It reports moves of distinguishable speech, keeps repeated text paired through role changes, and avoids attributing losses to indistinguishable keyboard targets. Competing matches, unkeyed replacements, and insertions or removals of identical utterances carry uncertainty notes because the captures cannot establish the intended identity or position.
-- Accessible descriptions and the pressed, selected and read-only states now reach the engine diff, JSON, viewer, comment and speech. Native modal probes exclude unavailable background click targets and recognize reachable and skipped targets inside a modal that escapes an inert ancestor.
-- An unresolved build-folder page returns HTTP 404, while an actual extensionless HTML route reads its matching file. Explicit non-document responses return exit 1. HTTP 404 and 500 still return exit 1, and invalid arguments still return exit 2.
-- Two captures of one source produce zero findings and disclose instability when they differ. Distinct sources get repeat captures, including comparisons that initially agree. The report warns on failed resources, uncaught script errors and observed early changes. It keeps the first reading snapshot, so bounded observation can miss later or transient behavior.
-- Frame content and live speech remain outside the model. The report marks frame exclusions even in a complete Tab trace, warns on live regions, and treats opaque shadow focus as incomplete. Tab caps remain visible in JSON and comments and now also appear in the plain CLI summary.
+- **compares names, roles, heading levels, states, and new or removed items** adds a shared structural path to the control that changes both role and name. The assertion still requires both changes. The ID alone no longer establishes that pair.
+- **neutralizes page-controlled Markdown, HTML, mentions, entities, and table delimiters** checks the same escaping in the removed button's high-severity row.
+- **shares grouping with the Action comment and exposes individual parts and announcement losses** keeps the state finding and checks that the default enabled wording is absent from speech and its state-loss explanation.
+- **surfaces uncertainty for delayed in JSON, comment and speech** checks the notice for changes during the capture wait and the later reading snapshot.
+- **refuses to compare a failed page in folder-missing** and **refuses to compare a failed page in wrong-type** now require a version 1 report, two side-specific reasons, zero findings for that page, and exit 3.
+- The sticky publishing tests and **publishes the job summary and artifact link when a pull request token cannot comment** account for the authenticated identity request. They still check first-post and later-edit behavior, pagination, marker ownership, permissions, and error handling.
+- **opens the built viewer under a subfolder and works without requests after load** also checks failed-page notes, capture time, and the resource warning in the viewer and speech text. The original shop findings, screenshots, audio, file input, and offline checks remain.
 
-## Inputs that did not reproduce a fault
-
-Run each identifier below with `node test/audit-cases.ts <id>`. The exact individual commands and measurements are in [REVIEW.md](REVIEW.md).
-
-- `identical`, `visual`, `reorder`, and `moved-text` returned zero findings for the controls or preserved the text while reporting the actual order and role changes.
-- `labelledby`, `title`, and `expanded` reported the existing name and expanded-state changes. `aria-hidden`, `inert`, `display`, and `modal` produced the expected reading and keyboard results.
-- `open-shadow`, `table`, `list`, `tab-order`, and `unreachable` reported the expected rename, structure, order, or reachability change.
-- `comment` kept markup, table punctuation, mention and issue-reference syntax literal. `long-page` preserved all 1,201 after entries and displayed a comment truncation note. `long-tabs` marked the 200-stop JSON and comment traces incomplete.
-- `http-404`, `http-500`, and `usage` returned clear errors. `normal-audio` returned exit 0 and wrote both WAVs and both speech scripts.
-
-The standalone transcript command returned schema version 1, 17 reading entries and 4 focus stops. JSON included the live-region warning and plain output displayed the corresponding notice. The Action's capture command produced a grouped comment with 7 findings, 4 high severity, and reported `audio=ready`. Both WAV files were written. Hosted publication and artifact upload were outside this run. The test suite exercised simulated comment publication and permission fallback.
+[REVIEW.md](REVIEW.md) records the earlier round's fixtures and observations.

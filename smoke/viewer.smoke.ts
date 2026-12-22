@@ -52,12 +52,12 @@ it('opens the built viewer under a subfolder and works without requests after lo
     expect(response?.ok()).toBe(true);
     const startupRequests = requests.length;
     await context.setOffline(true);
-    await page.getByText('7 grouped findings, 4 high severity, from 11 raw findings.').waitFor();
+    await page.getByText('5 grouped findings, 4 high severity, from 7 raw findings.').waitFor();
     const screenshots = page.getByRole('img', { name: /Screenshot of the (before|after) page/u });
     await expect.poll(() => screenshots.evaluateAll(images =>
       images.every(image => image instanceof HTMLImageElement && image.naturalWidth > 0) ? images.length : 0)).toBe(2);
     await page.getByText('role changed — “Add to cart”', { exact: false }).waitFor();
-    await page.getByText('Raw findings (11)', { exact: true }).click();
+    await page.getByText('Raw findings (7)', { exact: true }).click();
     await page.locator('pre').filter({ hasText: '"kind": "now unreachable by keyboard"' }).first().waitFor();
     await page.getByText('Reading order', { exact: true }).click();
     await page.getByText('Previous role: button', { exact: true }).first().waitFor();
@@ -106,8 +106,28 @@ it('opens the built viewer under a subfolder and works without requests after lo
     await page.getByRole('heading', { name: literal, exact: true }).waitFor();
     expect(await page.locator('[data-report-markup]').count()).toBe(0);
 
+    const partial = renderJSON([
+      { page: '/pricing', before: empty, after: empty, status: 'failed', issues: [
+        { side: 'before', reason: '/pricing does not exist in before (HTTP 404).' },
+        { side: 'after', reason: '/pricing failed in after. Page load failed (HTTP 500).' },
+      ], changes: [], durationMs: 125 },
+      { page: '/docs', before: empty, after: { ...empty, warnings: ['resource-failed'], resourceFailures: {
+        count: 2, addresses: ['/blocked.js', '/missing.js'], crossOriginScript: true,
+      } }, changes: [] },
+    ]);
+    await input.setInputFiles({ name: 'partial.json', mimeType: 'application/json', buffer: Buffer.from(partial) });
+    await page.getByText('No findings in the captured data. See page notes.', { exact: true }).waitFor();
+    await page.getByText('Comparison unavailable for this page.', { exact: true }).waitFor();
+    await page.getByText('/pricing does not exist in before (HTTP 404).', { exact: true }).waitFor();
+    await page.getByText('Page capture took 125 ms.', { exact: true }).waitFor();
+    await page.getByLabel('Report page', { exact: true }).selectOption('1');
+    const resourceNote = /2 blocked or failed requests.*\/blocked\.js.*\/missing\.js.*can hide a change/u;
+    await page.locator('p').filter({ hasText: resourceNote }).waitFor();
+    await page.getByText('Text transcript (after)', { exact: true }).click();
+    await page.locator('pre:visible').filter({ hasText: resourceNote }).waitFor();
+
     await page.getByRole('button', { name: 'Shop refactor', exact: true }).click();
-    await page.getByText('7 grouped findings, 4 high severity, from 11 raw findings.').waitFor();
+    await page.getByText('5 grouped findings, 4 high severity, from 7 raw findings.').waitFor();
     expect(requests).toHaveLength(startupRequests);
     expect(network).toEqual([]);
     expect(errors).toEqual([]);

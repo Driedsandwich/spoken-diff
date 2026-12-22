@@ -93,7 +93,7 @@ async function main(argv: string[]): Promise<void> {
     }
     if (values.json) process.stdout.write(JSON.stringify({ schemaVersion: 1, transcript: result }, null, 2) + '\n');
     else {
-      process.stdout.write([...transcriptNotices(result), 'Reading order', ...result.reading.map(item => item.phrase), '',
+      process.stdout.write([`Page capture took ${result.durationMs} ms.`, ...transcriptNotices(result), 'Reading order', ...result.reading.map(item => item.phrase), '',
         `Tab order (${result.tab.status})`, ...result.tab.entries.map(item => item.phrase), '',
         'Click targets skipped by Tab', ...result.tab.unreachable.map(item => item.hint ? `${item.phrase} (${item.hint})` : item.phrase), ''].join('\n'));
     }
@@ -111,9 +111,12 @@ async function main(argv: string[]): Promise<void> {
     const limited = reports.some(hasCaptureLimit);
     const withheld = reports.filter(report => report.warnings?.includes('same-source-varies')).length;
     const summary = withheld === reports.length ? 'Comparison withheld.'
-      : `${reportsWithChanges} of ${reports.length} pages have ${limited ? 'observed ' : ''}changes.`;
+      : reports.every(report => report.status === 'failed') ? 'Comparison unavailable.'
+        : !reportsWithChanges && limited ? 'No changes detected in the captured data. See page notes.'
+          : `${reportsWithChanges} of ${reports.length} pages have ${limited ? 'observed ' : ''}changes.`;
     const notes = reports.flatMap(report => [
       ...comparisonNotices(report).map(note => `${report.page} · ${note}`),
+      ...report.changes.filter(change => change.kind === 'page added' || change.kind === 'page removed').map(change => change.sentence),
       ...(['before', 'after'] as const).flatMap(side =>
         transcriptNotices(report[side]).map(note => `${report.page} (${side}) · ${note}`)),
     ]);
@@ -121,6 +124,7 @@ async function main(argv: string[]): Promise<void> {
   }
   if (audio === 'unavailable') process.stderr.write('Audio skipped. No local speech provider was found.\n');
   if (audio === 'failed') throw new Error('Audio synthesis failed. The text report is available.');
+  if (reports.some(report => report.status === 'failed')) process.exitCode = 3;
 }
 
 const argv = process.argv.slice(2);

@@ -6,7 +6,7 @@ export interface Finding {
 }
 
 const rank = { high: 0, medium: 1, info: 2 };
-const lossKinds = new Set<Change['kind']>(['name lost', 'role changed', 'item vanished',
+const lossKinds = new Set<Change['kind']>(['name lost', 'role changed', 'item vanished', 'page removed',
   'now unreachable by keyboard', 'focus trap']);
 
 export function compareFindings(a: Finding, b: Finding): number {

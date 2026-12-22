@@ -26,7 +26,8 @@ async function capture(): Promise<void> {
   const reports = await comparePages(inputSite('BEFORE'), inputSite('AFTER'), pages);
   const directory = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'hear-the-pr-'));
   const audio = await writeReport(directory, reports, true);
-  await appendFile(required('GITHUB_OUTPUT'), `directory=${directory}\nname=${basename(directory)}\naudio=${audio}\n`);
+  const failed = reports.some(report => report.status === 'failed');
+  await appendFile(required('GITHUB_OUTPUT'), `directory=${directory}\nname=${basename(directory)}\naudio=${audio}\nfailed=${failed}\n`);
 }
 
 function artifactLink(): string | undefined {
@@ -64,13 +65,17 @@ async function publish(): Promise<void> {
   const result = await updateSticky({
     apiURL: required('GITHUB_API_URL'), repository: required('GITHUB_REPOSITORY'),
     pull, token: process.env.HEAR_TOKEN ?? '', body,
+    builtinToken: process.env.HEAR_BUILTIN_TOKEN === 'true',
   });
   if (result === 'unavailable') await appendFile(summary, '\nSticky comment unavailable with this workflow token.\n');
 }
 
 try {
   if (process.argv[2] === 'capture') await capture();
-  else if (process.argv[2] === 'publish') await publish();
+  else if (process.argv[2] === 'publish') {
+    await publish();
+    if (process.env.HEAR_PAGE_FAILURES === 'true') process.exitCode = 3;
+  }
   else throw new Error('Select capture or publish.');
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

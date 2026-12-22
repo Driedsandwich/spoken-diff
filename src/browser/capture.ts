@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { CDPSession, Page } from 'playwright';
+import type { CDPSession, Page, Request } from 'playwright';
 import { buildTranscript } from '../core/transcript.ts';
 import type { CaptureWarning, Identity, ScreenshotRectangle, Snapshot, SnapshotNode, States, Transcript } from '../core/types.ts';
 
@@ -7,7 +7,8 @@ interface AXNode {
   nodeId: string;
   ignored: boolean;
   role?: { value?: unknown };
-  name?: { value?: unknown };
+  name?: { value?: unknown; sources?: { nativeSource?: string; superseded?: boolean;
+    nativeSourceValue?: { relatedNodes?: { backendDOMNodeId: number }[] } }[] };
   description?: { value?: unknown };
   ignoredReasons?: { name: string }[];
   properties?: { name: string; value: { value?: unknown } }[];
@@ -33,6 +34,8 @@ interface ElementInfo {
   scope: string;
   nodeType: number;
   closedShadow: boolean;
+  nativeOption: boolean;
+  rowGroup?: string;
 }
 
 const clickRoles = new Set([
@@ -43,7 +46,21 @@ const clickRoles = new Set([
 const nonTargets = new Set(['html', 'body', 'label', 'iframe', 'frame']);
 const booleanStates = ['expanded', 'disabled', 'required'] as const;
 const nativeControls = new Set(['button', 'input', 'select', 'textarea']);
-const observationMs = 250;
+const minimumObservationMs = 700;
+const quietMs = 200;
+const settleLimitMs = 1_500;
+
+export function watchNetwork(page: Page) {
+  const pending = new Set<Request>();
+  let lastActivity = performance.now();
+  const begin = (request: Request) => { pending.add(request); lastActivity = performance.now(); };
+  const finish = (request: Request) => { pending.delete(request); lastActivity = performance.now(); };
+  page.on('request', begin).on('requestfinished', finish).on('requestfailed', finish);
+  return {
+    state: () => ({ pending: pending.size, lastActivity }),
+    stop: () => { page.off('request', begin).off('requestfinished', finish).off('requestfailed', finish); },
+  };
+}
 
 /** Optional upper bound for real Tab key presses. */
 export interface CaptureOptions {
@@ -54,23 +71,28 @@ export interface CaptureOptions {
 
 function domIndex(root: DOMNode): Map<number, ElementInfo> {
   const byId = new Map<number, ElementInfo>();
-  function visit(node: DOMNode, path: string, hidden: boolean, scope: string): void {
+  function visit(node: DOMNode, path: string, hidden: boolean, scope: string, inSelect = false, rowGroup?: string): void {
     const attributes = new Map<string, string>();
     const pairs = node.attributes ?? [];
     for (let i = 0; i + 1 < pairs.length; i += 2) attributes.set(pairs[i]!, pairs[i + 1]!);
     const id = attributes.get('id');
     const controlName = nativeControls.has(node.localName) && attributes.get('name');
     const hiddenHere = hidden || attributes.get('aria-hidden')?.trim().toLowerCase() === 'true';
+    const group = /^(thead|tbody|tfoot)$/u.test(node.localName) ? path
+      : node.localName === 'table' ? undefined : rowGroup;
     byId.set(node.backendNodeId, {
-      identity: { path, ...(id && { id: scope ? `${scope}:${id}` : id }), ...(controlName && { controlName }) },
+      identity: { path, ...(node.nodeType === 1 && { tag: node.localName }),
+        ...(id && { id: scope ? `${scope}:${id}` : id }), ...(controlName && { controlName }) },
       tag: node.localName, attributes, hidden: hiddenHere, scope, nodeType: node.nodeType,
       closedShadow: node.shadowRoots?.some(shadow => shadow.shadowRootType === 'closed') ?? false,
+      nativeOption: inSelect && node.localName === 'option',
+      ...(group && { rowGroup: group }),
     });
 
     let element = 0;
     let text = 0;
     for (const child of node.children ?? []) {
-      if (child.nodeType === 1) visit(child, `${path}/e${element++}`, hiddenHere, scope);
+      if (child.nodeType === 1) visit(child, `${path}/e${element++}`, hiddenHere, scope, inSelect || node.localName === 'select', group);
       if (child.nodeType === 3) visit(child, `${path}/t${text++}`, hiddenHere, scope);
     }
     (node.shadowRoots ?? []).filter(shadow => shadow.shadowRootType === 'open').forEach((shadow, i) => {
@@ -80,6 +102,16 @@ function domIndex(root: DOMNode): Map<number, ElementInfo> {
   }
   visit(root, '', false, '');
   return byId;
+}
+
+function span(element: ElementInfo | undefined, name: 'rowspan' | 'colspan'): number | undefined {
+  const native = element?.tag === 'td' || element?.tag === 'th';
+  const value = element?.attributes.get(native ? name : `aria-${name}`);
+  const digits = native ? value?.match(/^\s*\+?(\d+)/u)?.[1] : value?.trim();
+  if (digits === undefined || !/^\d+$/u.test(digits)) return undefined;
+  const number = Number(digits);
+  if (number === 0 && !(native && name === 'rowspan')) return undefined;
+  return Math.min(number, name === 'rowspan' ? 65_534 : 1_000);
 }
 
 function normalize(ax: AXNode, element: ElementInfo | undefined, parent?: string): SnapshotNode {
@@ -120,6 +152,8 @@ function normalize(ax: AXNode, element: ElementInfo | undefined, parent?: string
   const level = values.get('level');
   const row = Number(element?.attributes.get('aria-rowindex'));
   const column = Number(element?.attributes.get('aria-colindex'));
+  const rowSpan = span(element, 'rowspan');
+  const columnSpan = span(element, 'colspan');
 
   return {
     key: ax.nodeId, ...(parent !== undefined && { parent }),
@@ -130,6 +164,9 @@ function normalize(ax: AXNode, element: ElementInfo | undefined, parent?: string
     ...(role === 'heading' && typeof level === 'number' && { level }),
     ...(Number.isInteger(row) && row > 0 && { row }),
     ...(Number.isInteger(column) && column > 0 && { column }),
+    ...(rowSpan !== undefined && { rowSpan }),
+    ...(columnSpan !== undefined && { columnSpan }),
+    ...(element?.rowGroup && { rowGroup: element.rowGroup }),
   };
 }
 
@@ -211,6 +248,7 @@ async function visibleRectangle(
 async function capture(
   page: Page, session: CDPSession, maxTabs: number, onReadingSnapshot: CaptureOptions['onReadingSnapshot'],
   warnings: Set<CaptureWarning>,
+  network: () => { pending: number; lastActivity: number },
 ): Promise<Snapshot> {
   await session.send('Accessibility.enable');
   const { frameTree } = await session.send('Page.getFrameTree');
@@ -226,13 +264,50 @@ async function capture(
   const documentId = (await evaluate('document')).objectId;
   if (!documentId) throw new Error('Chromium did not expose the document.');
   try {
+    await evaluate(`(() => {
+      let last = performance.now();
+      let scanned = -Infinity;
+      const observed = new WeakSet();
+      const observer = new MutationObserver(() => { last = performance.now(); });
+      globalThis.hearQuiet = () => {
+        function observe(root) {
+          if (!observed.has(root)) {
+            observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+            observed.add(root);
+            last = performance.now();
+          }
+          for (const element of root.querySelectorAll('*')) if (element.shadowRoot) observe(element.shadowRoot);
+        }
+        if (performance.now() - scanned >= 100) {
+          observe(document);
+          scanned = performance.now();
+        }
+        return performance.now() - last;
+      };
+      globalThis.hearStopObserving = () => observer.disconnect();
+      return hearQuiet();
+    })()`);
+    const started = performance.now();
+    const { nodes: initialAX } = await session.send('Accessibility.getFullAXTree');
+    while (true) {
+      const { value } = await evaluate('hearQuiet()');
+      const now = performance.now();
+      const { pending, lastActivity } = network();
+      if (now - started >= settleLimitMs) {
+        warnings.add('settle-limit');
+        break;
+      }
+      if (now - started >= minimumObservationMs && Number(value) >= quietMs
+        && pending === 0 && now - lastActivity >= quietMs) break;
+      await delay(Math.min(50, settleLimitMs - (now - started)));
+    }
     const [{ nodes: rawAX }, { root }, { listeners }] = await Promise.all([
       session.send('Accessibility.getFullAXTree'),
       session.send('DOM.getDocument', { depth: -1, pierce: true }),
       session.send('DOMDebugger.getEventListeners', { objectId: documentId, depth: -1, pierce: true }),
     ]);
     const elements = domIndex(root);
-    const observedAt = performance.now();
+    if (readingFingerprint(initialAX) !== readingFingerprint(rawAX)) warnings.add('reading-changed');
     if (frameTree.childFrames?.length || [...elements.values()].some(element => /^(iframe|frame)$/u.test(element.tag))) {
       warnings.add('frames');
     }
@@ -241,6 +316,9 @@ async function capture(
       property.name === 'live' && /^(polite|assertive)$/u.test(String(property.value.value))))) warnings.add('live-regions');
     const hasNativeModal = rawAX.some(ax => ax.ignoredReasons?.some(reason => reason.name === 'activeModalDialog'));
     const clickListeners = new Set(listeners.filter(listener => listener.type === 'click').map(listener => listener.backendNodeId));
+    const labelOwners = new Map(rawAX.flatMap(ax => ax.ignored || !ax.name?.value ? [] :
+      (ax.name.sources ?? []).flatMap(source => !source.superseded && /^label(for|wrapped)?$/u.test(source.nativeSource ?? '')
+        ? source.nativeSourceValue?.relatedNodes?.map(node => [node.backendDOMNodeId, ax.nodeId] as const) ?? [] : [])));
     const byBackend = new Map<number, SnapshotNode>();
     const nodes = treeOrder(rawAX).map(({ ax, parent }) => {
       const backend = ax.backendDOMNodeId;
@@ -249,13 +327,15 @@ async function capture(
       const ownsBackend = backend !== undefined && (!previous || (previous.ignored && !ax.ignored));
       if (ownsBackend && previous) previous.identity = {};
       const node = normalize(ax, ownsBackend ? element : undefined, parent);
+      const labelFor = element?.tag === 'label' && backend !== undefined ? labelOwners.get(backend) : undefined;
+      if (labelFor) node.labelFor = labelFor;
       if (ownsBackend) byBackend.set(backend, node);
       return node;
     });
 
     const candidates = [...elements].filter(([id, element]) => {
       const node = byBackend.get(id);
-      return element.tag && !element.hidden && !nonTargets.has(element.tag) && (
+      return element.tag && !element.hidden && !element.nativeOption && !nonTargets.has(element.tag) && (
         node?.focusable || (node && clickRoles.has(node.role))
         || element.attributes.has('onclick') || clickListeners.has(id)
       );
@@ -321,11 +401,6 @@ async function capture(
         || (elements.get(id)?.closedShadow ?? false) };
     }
 
-    const remaining = observationMs - (performance.now() - observedAt);
-    if (remaining > 0) await delay(remaining);
-    const { nodes: observedAX } = await session.send('Accessibility.getFullAXTree');
-    if (readingFingerprint(rawAX) !== readingFingerprint(observedAX)) warnings.add('reading-changed');
-
     if (onReadingSnapshot) {
       const { cssVisualViewport } = await session.send('Page.getLayoutMetrics');
       const positioned = [...byBackend].filter(([id, node]) =>
@@ -341,6 +416,7 @@ async function capture(
 
     return { nodes, tab: await probeTab(page, activeElement, maxTabs, expectedStop) };
   } finally {
+    await evaluate('globalThis.hearStopObserving?.()').catch(() => undefined);
     await session.send('Runtime.releaseObjectGroup', { objectGroup }).catch(() => undefined);
   }
 }
@@ -391,16 +467,22 @@ async function probeTab(
 }
 
 /** Capture an existing Chromium page and leave it at the last observed focus stop. */
-export async function capturePage(page: Page, options: CaptureOptions = {}): Promise<Transcript> {
+export async function capturePage(
+  page: Page, options: CaptureOptions = {}, runningNetwork?: ReturnType<typeof watchNetwork>,
+): Promise<Transcript> {
+  const started = performance.now();
   const maxTabs = options.maxTabs ?? 200;
   if (!Number.isSafeInteger(maxTabs) || maxTabs < 1) throw new RangeError('maxTabs must be a positive integer.');
   const session = await page.context().newCDPSession(page);
+  const network = runningNetwork ?? watchNetwork(page);
   try {
     const warnings = new Set<CaptureWarning>();
-    const result = buildTranscript(await capture(page, session, maxTabs, options.onReadingSnapshot, warnings));
-    if (warnings.size) result.warnings = [...warnings];
+    const result = buildTranscript(await capture(page, session, maxTabs, options.onReadingSnapshot, warnings, network.state));
+    if (warnings.size) result.warnings = [...warnings, ...(result.warnings ?? [])];
+    result.durationMs = Math.round(performance.now() - started);
     return result;
   } finally {
+    if (!runningNetwork) network.stop();
     await session.detach().catch(() => undefined);
   }
 }

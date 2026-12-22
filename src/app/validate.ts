@@ -1,4 +1,4 @@
-import type { Announcement, Change, Identity, PageReport, ReadingContext, ScreenshotRectangle, States, Transcript } from '../core/types.ts';
+import type { Announcement, Change, Identity, PageIssue, PageReport, ReadingContext, ScreenshotRectangle, States, Transcript } from '../core/types.ts';
 import { captureWarnings, comparisonWarnings } from '../core/notices.ts';
 import type { AudioClip, Cue, PageMedia, SideMedia, WorkerIssue } from './types.ts';
 
@@ -20,7 +20,8 @@ function array<T>(value: unknown, accepts: (value: unknown) => value is T): valu
 }
 
 function identity(value: unknown): value is Identity {
-  return record(value) && optional(value.id, string) && optional(value.path, string) && optional(value.controlName, string);
+  return record(value) && optional(value.id, string) && optional(value.path, string)
+    && optional(value.tag, string) && optional(value.controlName, string);
 }
 
 function states(value: unknown): value is States {
@@ -49,8 +50,12 @@ function rectangle(value: unknown): value is ScreenshotRectangle {
 function announcement(value: unknown): value is Announcement {
   return record(value) && string(value.key) && identity(value.identity) && string(value.role)
     && string(value.name) && states(value.states) && context(value.context) && string(value.phrase)
-    && optional(value.hint, string) && optional(value.description, string)
-    && optional(value.level, finite) && optional(value.rectangle, rectangle);
+    && optional(value.hint, string) && optional(value.description, string) && optional(value.labelFor, string)
+    && optional(value.level, finite) && optional(value.rectangle, rectangle)
+    && (value.collection === undefined || (record(value.collection)
+      && optional(value.collection.list, string) && optional(value.collection.item, string)
+      && optional(value.collection.table, string) && optional(value.collection.row, string)
+      && optional(value.collection.explicitRow, bool)));
 }
 
 function validWarnings<T extends string>(value: unknown, messages: Record<T, string>): value is T[] | undefined {
@@ -62,15 +67,21 @@ function transcript(value: unknown): value is Transcript {
   const { tab } = value;
   return array(value.reading, announcement)
     && validWarnings(value.warnings, captureWarnings)
+    && optional(value.durationMs, nonNegative)
+    && (value.resourceFailures === undefined || (record(value.resourceFailures)
+      && positive(value.resourceFailures.count) && bool(value.resourceFailures.crossOriginScript)
+      && array(value.resourceFailures.addresses, string) && value.resourceFailures.addresses.length <= 5))
     && (tab.status === 'complete' || tab.status === 'trap' || tab.status === 'limit')
     && nonNegative(tab.presses) && array(tab.entries, announcement)
-    && array(tab.unreachable, announcement) && array(tab.cycle, announcement);
+    && array(tab.unreachable, announcement) && array(tab.cycle, announcement)
+    && (tab.widgetMembers === undefined || array(tab.widgetMembers, announcement));
 }
 
 const changeKinds = new Set<unknown>([
   'name lost', 'name gained', 'name changed', 'role changed', 'heading level changed', 'order moved',
   'description lost', 'description gained', 'description changed',
   'item vanished', 'item new', 'state changed', 'context changed', 'now unreachable by keyboard', 'focus trap',
+  'page added', 'page removed',
 ]);
 
 function change(value: unknown): value is Change {
@@ -110,9 +121,16 @@ function media(value: unknown): value is PageMedia {
 
 type InputPage = PageReport & { media?: PageMedia };
 
+function issue(value: unknown): value is PageIssue {
+  return record(value) && (value.side === 'before' || value.side === 'after') && string(value.reason);
+}
+
 function page(value: unknown): value is InputPage {
   return record(value) && string(value.page) && transcript(value.before) && transcript(value.after)
-    && array(value.changes, change) && optional(value.media, media) && validWarnings(value.warnings, comparisonWarnings);
+    && array(value.changes, change) && optional(value.media, media) && validWarnings(value.warnings, comparisonWarnings)
+    && optional(value.durationMs, nonNegative)
+    && (value.status === undefined || value.status === 'added' || value.status === 'removed' || value.status === 'failed')
+    && (value.issues === undefined || array(value.issues, issue));
 }
 
 export function validate(value: unknown): { pages: InputPage[] } | WorkerIssue {

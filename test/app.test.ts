@@ -228,9 +228,9 @@ describe('report preparation', () => {
     expect(page.findings).toEqual([{ severity: 'high', parts: changes }]);
     expect(page.report.changes).toEqual(changes);
     expect(page.announcements.reading[0]).toMatchObject({
-      before: { phrase: 'button, Buy, enabled', rectangle },
+      before: { phrase: 'button, Buy', rectangle },
       after: { phrase: 'generic element, Buy', rectangle },
-      lost: ['Previous role: button', 'State announcement: enabled'],
+      lost: ['Previous role: button'],
     });
     const markdown = renderMarkdown([report]);
     expect(markdown).toContain('1 change (1 high severity)');

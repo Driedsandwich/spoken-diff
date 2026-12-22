@@ -70,7 +70,7 @@ it.each([
   ['focus-frame', 'frames', 'Frame contents were excluded'],
   ['closed-shadow', 'closed-shadow', 'Closed shadow roots limit keyboard capture'],
   ['live', 'live-regions', 'Live announcements were not monitored'],
-  ['delayed', 'reading-changed', 'Reading content changed after capture'],
+  ['delayed', 'reading-changed', 'Reading content changed during the capture wait'],
   ['unstable', 'replay-changed', 'Fresh captures of this source differed'],
   ['failed-script', 'resource-failed', 'Some page resources failed to load'],
   ['script-crash', 'script-error', 'Page scripts raised an error'],
@@ -95,11 +95,16 @@ it('warns about a truncated Tab probe in the plain CLI summary', async () => {
   expect(stdout).toContain('Tab trace is incomplete');
 }, 45_000);
 
-it.each(['folder-missing', 'wrong-type'] as const)('refuses to compare a failed page in %s', async id => {
-  const { code, stderr, report } = await runCase(id);
-  expect(code).toBe(1);
-  expect(JSON.parse(stderr)).toMatchObject({ exitCode: 1 });
-  expect(report).toBeUndefined();
+it.each(['folder-missing', 'wrong-type'] as const)('records a failed page without comparing it in %s', async id => {
+  const { code, stdout, report, comment } = await runCase(id);
+  expect(code).toBe(3);
+  expect(JSON.parse(stdout)).toMatchObject({ schemaVersion: 1 });
+  const reason = id === 'folder-missing' ? 'HTTP 404' : 'response was not an HTML';
+  expect(report).toMatchObject({ status: 'failed', changes: [], issues: [
+    { side: 'before', reason: expect.stringContaining(reason) },
+    { side: 'after', reason: expect.stringContaining(reason) },
+  ] });
+  expect(comment).toContain('comparison unavailable');
 }, 45_000);
 
 it('resolves a real extensionless HTML file before any fallback', async () => {

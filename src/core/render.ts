@@ -1,6 +1,6 @@
 import { cleanText } from './transcript.ts';
 import { compareFindings, groupFindings } from './group.ts';
-import { comparisonNotices, hasCaptureLimit, readingUncertain, transcriptNotices } from './notices.ts';
+import { comparisonNotices, hasCaptureLimit, pageSideAvailable, readingUncertain, transcriptNotices } from './notices.ts';
 import type { Announcement, PageReport, Transcript } from './types.ts';
 
 /** Encode Markdown punctuation and break potential at-mentions and issue references. */
@@ -35,11 +35,12 @@ export function renderMarkdown(reports: readonly PageReport[]): string {
   const pageCount = `${reports.length} ${reports.length === 1 ? 'page' : 'pages'}`;
   const withheld = reports.filter(report => report.warnings?.includes('same-source-varies')).length;
   const limited = reports.filter(hasCaptureLimit).length;
-  const provisional = reports.some(report => readingUncertain(report.before) || readingUncertain(report.after));
+  const provisional = reports.some(report => report.status === 'failed' || readingUncertain(report.before) || readingUncertain(report.after));
   const summary = rows.length
     ? `${rows.length} ${provisional ? 'observed ' : ''}${rows.length === 1 ? 'change' : 'changes'} (${high} high severity)`
     : withheld === reports.length && withheld ? 'comparison withheld'
-      : limited ? 'no changes detected in the captured data' : 'no changes detected';
+      : reports.length && reports.every(report => report.status === 'failed') ? 'comparison unavailable'
+        : limited ? 'no changes detected in the captured data' : 'no changes detected';
   const partial = reports.filter(report => report.before.tab.status === 'limit' || report.after.tab.status === 'limit').length;
   const lines = [`**Screen-reader comparison** · ${summary} across ${pageCount}.`, ''];
   if (withheld) lines.push(`Comparison withheld on ${withheld} of ${pageCount} because repeat captures differed.`, '');
@@ -70,7 +71,7 @@ export function renderMarkdown(reports: readonly PageReport[]): string {
   let budget = 40_000;
   for (const report of reports) {
     const title = escapeMarkdown(shortened(report.page, 120));
-    const pageNotes = comparisonNotices(report).flatMap(note => [`**${title}** · ${note}`, '']);
+    const pageNotes = comparisonNotices(report).flatMap(note => [`**${title}** · ${escapeMarkdown(note)}`, '']);
     const overhead = 2 * bytes(title) + 300 + pageNotes.reduce((sum, line) => sum + bytes(line), 0);
     if (budget < overhead) {
       lines.push('Additional page transcripts are available in the JSON report.', '');
@@ -79,8 +80,9 @@ export function renderMarkdown(reports: readonly PageReport[]): string {
     budget -= overhead;
     lines.push(...pageNotes);
     for (const side of ['before', 'after'] as const) {
+      if (!pageSideAvailable(report, side)) continue;
       lines.push('<details>', `<summary>${side === 'before' ? 'Before' : 'After'} · ${title}</summary>`, '');
-      const notes = transcriptNotices(report[side]).flatMap(note => [note, '']);
+      const notes = transcriptNotices(report[side]).flatMap(note => [escapeMarkdown(note), '']);
       for (const line of [...notes, ...transcriptLines(report[side])]) {
         const cost = bytes(line);
         if (cost > budget) {
@@ -119,7 +121,7 @@ export function pageAudioScriptLines(report: PageReport, side: 'before' | 'after
   return [
     { text: `Page ${cleanText(report.page)}.` },
     ...comparisonNotices(report).map(text => ({ text })),
-    ...audioScriptLines(report[side]),
+    ...(pageSideAvailable(report, side) ? audioScriptLines(report[side]) : []),
   ];
 }
 

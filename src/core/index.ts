@@ -1,5 +1,5 @@
 export type {
-  Announcement, CaptureWarning, Change, ChangeKind, ComparisonWarning, Identity, Landmark, PageReport, ReadingContext,
+  Announcement, CaptureWarning, Change, ChangeKind, ComparisonWarning, Identity, Landmark, PageIssue, PageReport, ReadingContext,
   ScreenshotRectangle, Snapshot, SnapshotNode, States, TabOrder, Transcript,
 } from './types.ts';
 export { buildTranscript, formatAnnouncement } from './transcript.ts';

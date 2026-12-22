@@ -37,11 +37,13 @@ describe('transcript and diff', () => {
   it('compares names, roles, heading levels, states, and new or removed items', () => {
     const title = { key: 'title', identity: { id: 'title' }, role: 'heading', name: 'Mugs', level: 2 };
     const before = snapshot([
-      title, button('buy'), button('save', { name: '', states: { expanded: false } }),
+      title, button('buy', { identity: { id: 'buy', path: '/buy' } }), button('save', { name: '', states: { expanded: false } }),
       button('rename', { name: 'Details' }), button('gone'),
     ]);
     const after = snapshot([
-      { ...title, level: 4 }, button('buy', { role: 'generic', name: '', clickable: true }),
+      { ...title, level: 4 }, button('buy', {
+        identity: { id: 'buy', path: '/buy' }, role: 'generic', name: '', clickable: true,
+      }),
       button('save', { name: 'Save', states: { expanded: true } }),
       button('rename', { name: 'Specifications' }), button('new', { role: 'link' }),
     ]);
@@ -118,7 +120,7 @@ describe('renders', () => {
     expect(markdown).not.toContain('[click](bad)');
     expect(markdown).not.toContain('&lt;script');
     expect(markdown.match(/<\/details>/gu)).toHaveLength(2);
-    expect(markdown.split('\n').find(line => line.startsWith('| medium'))?.match(/\|/gu)).toHaveLength(5);
+    expect(markdown.split('\n').find(line => line.startsWith('| high'))?.match(/\|/gu)).toHaveLength(5);
     expect(escapeMarkdown('@team #123')).toEqual('&#64;\u200bteam &#35;\u200b123');
   });
 

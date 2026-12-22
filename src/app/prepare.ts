@@ -1,8 +1,8 @@
 import { align } from '../core/diff.ts';
 import { groupFindings } from '../core/group.ts';
-import { comparisonNotices, readingUncertain } from '../core/notices.ts';
+import { comparisonNotices, pageSideAvailable, readingUncertain } from '../core/notices.ts';
 import { renderAudioScript } from '../core/render.ts';
-import { phraseForState, roleLabel, stateKeys } from '../core/transcript.ts';
+import { roleLabel, spokenState, stateKeys } from '../core/transcript.ts';
 import type { Announcement } from '../core/types.ts';
 import type { AnnouncementComparison, LoadInput, PageView, WorkerMessage } from './types.ts';
 import { validate } from './validate.ts';
@@ -20,8 +20,8 @@ function compare(
   if (before.role !== after.role) lost.push(`Previous role: ${roleLabel(before.role)}`);
   if (before.level !== undefined && before.level !== after.level) lost.push(`Previous heading level: ${before.level}`);
   for (const key of stateKeys) {
-    const previous = phraseForState(key, before.states[key]);
-    if (previous && after.states[key] === undefined) lost.push(`State announcement: ${previous}`);
+    const previous = spokenState(before.role, key, before.states[key]);
+    if (previous && !spokenState(after.role, key, after.states[key])) lost.push(`State announcement: ${previous}`);
   }
   const { landmark, list, table } = before.context;
   if (landmark && !after.context.landmark) {
@@ -76,9 +76,12 @@ export async function loadReport(
 
   const pages = validated.pages.map(({ media = {}, ...report }): PageView => {
     const { before, after, changes } = report;
-    const readingReliable = !readingUncertain(before) && !readingUncertain(after) && !report.warnings?.length;
+    const readingReliable = !report.status && !readingUncertain(before) && !readingUncertain(after) && !report.warnings?.length;
     const complete = readingReliable && before.tab.status !== 'limit' && after.tab.status !== 'limit';
     const withComparisonNotes = (text: string) => [...comparisonNotices(report), text].join('\n');
+    const speech = (side: 'before' | 'after') => pageSideAvailable(report, side)
+      ? media[side]?.audio?.transcript ?? withComparisonNotes(renderAudioScript(report[side]))
+      : withComparisonNotes('');
     return {
       report,
       findings: groupFindings(changes),
@@ -90,8 +93,8 @@ export async function loadReport(
       },
       media,
       speech: {
-        before: media.before?.audio?.transcript ?? withComparisonNotes(renderAudioScript(before)),
-        after: media.after?.audio?.transcript ?? withComparisonNotes(renderAudioScript(after)),
+        before: speech('before'),
+        after: speech('after'),
       },
     };
   });

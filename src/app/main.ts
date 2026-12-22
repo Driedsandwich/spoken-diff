@@ -1,6 +1,6 @@
 import { createBrowserController } from './browser.ts';
 import { examples } from './index.ts';
-import { comparisonNotices, hasCaptureLimit, transcriptNotices } from '../core/notices.ts';
+import { comparisonNotices, hasCaptureLimit, pageSideAvailable, transcriptNotices } from '../core/notices.ts';
 import type { AppState, PageView } from './index.ts';
 import type { AnnouncementComparison, Progress, ReportView } from './types.ts';
 
@@ -63,13 +63,14 @@ function lazyList<T>(label: string, values: readonly T[], render: (value: T) => 
   return details;
 }
 
-function announcementDetails(pair: AnnouncementComparison): Node {
+function announcementDetails(pair: AnnouncementComparison, page: PageView): Node {
   const content = element('dl');
   for (const side of sides) {
     const entry = pair[side];
     content.append(element('dt', side === 'before' ? 'Before' : 'After'));
     const position = pair.positions[side];
-    const entryText = element('dd', entry ? `${position}. ${entry.phrase}` : 'No matching entry.');
+    const entryText = element('dd', entry ? `${position}. ${entry.phrase}`
+      : pageSideAvailable(page.report, side) ? 'No matching entry.' : 'Page unavailable.');
     const box = entry?.rectangle;
     if (box) {
       entryText.append(element('p', `Screenshot rectangle in CSS pixels: x ${box.x}, y ${box.y}, width ${box.width}, height ${box.height}.`));
@@ -92,6 +93,7 @@ function showPage(page: PageView): void {
   const content = document.createDocumentFragment();
   for (const note of comparisonNotices(raw)) content.append(element('p', note));
   for (const side of sides) {
+    if (!pageSideAvailable(raw, side)) continue;
     for (const note of transcriptNotices(raw[side])) {
       content.append(element('p', `${side === 'before' ? 'Before' : 'After'} · ${note}`));
     }
@@ -109,22 +111,24 @@ function showPage(page: PageView): void {
     findings.open = true;
     content.append(findings, lazyList(`Raw findings (${raw.changes.length})`, raw.changes,
       change => element('pre', JSON.stringify(change, null, 2))));
-  } else if (!raw.warnings?.includes('same-source-varies')) {
+  } else if (raw.status !== 'failed' && !raw.warnings?.includes('same-source-varies')) {
     content.append(element('p', hasCaptureLimit(raw) ? 'No findings in the captured data for this page.' : 'No findings for this page.'));
   }
 
   content.append(element('h4', 'Announcements'));
+  const details = (pair: AnnouncementComparison) => announcementDetails(pair, page);
   content.append(
-    lazyList('Reading order', page.announcements.reading, announcementDetails),
-    lazyList('Tab order', page.announcements.tab, announcementDetails),
-    lazyList('Click targets skipped by Tab', page.announcements.skipped, announcementDetails),
-    lazyList('Focus cycle', page.announcements.cycle, announcementDetails),
+    lazyList('Reading order', page.announcements.reading, details),
+    lazyList('Tab order', page.announcements.tab, details),
+    lazyList('Click targets skipped by Tab', page.announcements.skipped, details),
+    lazyList('Focus cycle', page.announcements.cycle, details),
   );
   content.append(element('h4', 'Speech transcripts'));
   for (const side of sides) content.append(disclosure(`Text transcript (${side})`, element('pre', page.speech[side])));
 
   content.append(element('h4', 'Screenshots'));
   for (const side of sides) {
+    if (!pageSideAvailable(raw, side)) continue;
     const screenshot = page.media[side]?.screenshot;
     if (!screenshot) {
       content.append(element('p', `No ${side} screenshot is included in this report.`));
@@ -216,9 +220,12 @@ app.subscribe(state => {
         }));
         const limited = result.pages.some(entry => hasCaptureLimit(entry.report));
         const withheld = result.pages.every(entry => entry.report.warnings?.includes('same-source-varies'));
-        updateText(status, state.kind === 'no-finding' ? (withheld ? 'Comparison withheld.'
+        const failed = result.pages.filter(entry => entry.report.status === 'failed').length;
+        updateText(status, state.kind === 'no-finding' ? (failed === result.pages.length ? 'Comparison unavailable.'
+          : withheld ? 'Comparison withheld.'
           : limited ? 'No findings in the captured data. See page notes.' : 'No findings in this report.')
-          : `${result.findingCount} grouped findings, ${result.highCount} high severity, from ${result.rawCount} raw findings.`);
+          : `${result.findingCount} grouped findings, ${result.highCount} high severity, from ${result.rawCount} raw findings.`
+            + (failed ? ` Comparison unavailable on ${failed} of ${result.pages.length} pages.` : ''));
       }
       if (renderedPage !== page) {
         renderedPage = page;
