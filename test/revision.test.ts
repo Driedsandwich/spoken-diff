@@ -262,7 +262,7 @@ it('13 updates only the marked comment by the authenticated author', async () =>
     return new Response(null, { status: 204 });
   });
   expect(await updateSticky({ apiURL: 'https://example.invalid', repository: 'example/shop', pull: 1,
-    token: 'fixture-token', body: 'Refreshed', request })).toBe('updated');
+    token: 'fixture', body: 'Refreshed', request })).toBe('updated');
   expect(request.mock.calls.filter(([, init]) => init?.method !== 'GET').map(([url]) => url))
     .toEqual(['https://example.invalid/repos/example/shop/issues/comments/2']);
 });
