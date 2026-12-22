@@ -1,12 +1,11 @@
 import { align } from '../core/diff.ts';
 import { groupFindings } from '../core/group.ts';
+import { comparisonNotices, readingUncertain } from '../core/notices.ts';
 import { renderAudioScript } from '../core/render.ts';
-import { phraseForState, roleLabel } from '../core/transcript.ts';
-import type { Announcement, States } from '../core/types.ts';
+import { phraseForState, roleLabel, stateKeys } from '../core/transcript.ts';
+import type { Announcement } from '../core/types.ts';
 import type { AnnouncementComparison, LoadInput, PageView, WorkerMessage } from './types.ts';
 import { validate } from './validate.ts';
-
-const stateKeys = ['checked', 'expanded', 'disabled', 'required', 'invalid', 'current'] as const satisfies readonly (keyof States)[];
 
 function compare(
   complete: boolean, positions: AnnouncementComparison['positions'], before?: Announcement, after?: Announcement,
@@ -17,6 +16,7 @@ function compare(
   if (!after) return { ...pair, lost: ['No corresponding announcement was found in the after sequence.'] };
   const lost: string[] = [];
   if (before.name && !after.name) lost.push(`Accessible name: ${before.name}`);
+  if (before.description && !after.description) lost.push(`Description: ${before.description}`);
   if (before.role !== after.role) lost.push(`Previous role: ${roleLabel(before.role)}`);
   if (before.level !== undefined && before.level !== after.level) lost.push(`Previous heading level: ${before.level}`);
   for (const key of stateKeys) {
@@ -76,20 +76,22 @@ export async function loadReport(
 
   const pages = validated.pages.map(({ media = {}, ...report }): PageView => {
     const { before, after, changes } = report;
-    const complete = before.tab.status !== 'limit' && after.tab.status !== 'limit';
+    const readingReliable = !readingUncertain(before) && !readingUncertain(after) && !report.warnings?.length;
+    const complete = readingReliable && before.tab.status !== 'limit' && after.tab.status !== 'limit';
+    const withComparisonNotes = (text: string) => [...comparisonNotices(report), text].join('\n');
     return {
       report,
       findings: groupFindings(changes),
       announcements: {
-        reading: comparisons(before.reading, after.reading),
+        reading: comparisons(before.reading, after.reading, readingReliable),
         tab: comparisons(before.tab.entries, after.tab.entries, complete),
         skipped: comparisons(before.tab.unreachable, after.tab.unreachable, complete),
         cycle: comparisons(before.tab.cycle, after.tab.cycle, complete),
       },
       media,
       speech: {
-        before: media.before?.audio?.transcript ?? renderAudioScript(before),
-        after: media.after?.audio?.transcript ?? renderAudioScript(after),
+        before: media.before?.audio?.transcript ?? withComparisonNotes(renderAudioScript(before)),
+        after: media.after?.audio?.transcript ?? withComparisonNotes(renderAudioScript(after)),
       },
     };
   });

@@ -33,8 +33,8 @@ async function handle(root: string, request: IncomingMessage, response: ServerRe
   }
   const candidate = resolve(root, `.${path}`);
   const file = await fileInside(root, candidate) ?? await fileInside(root, resolve(candidate, 'index.html'))
-    ?? (!extname(path) && request.headers.accept?.includes('text/html')
-      ? await fileInside(root, resolve(root, 'index.html')) : undefined);
+    ?? (!extname(path) && !path.endsWith('/') && request.headers.accept?.includes('text/html')
+      ? await fileInside(root, `${candidate}.html`) : undefined);
 
   if (!file) {
     response.writeHead(404).end();

@@ -77,7 +77,12 @@ it('opens the built viewer under a subfolder and works without requests after lo
     const visual = page.getByRole('button', { name: 'Visual-only shop change' });
     await visual.focus();
     await visual.press('Space');
-    await page.getByText('No findings in this report.', { exact: true }).waitFor();
+    await page.getByText('No findings in the captured data. See page notes.', { exact: true }).waitFor();
+    for (const side of ['Before', 'After']) {
+      await page.getByText(`${side} · Live announcements were not monitored. The transcript includes initial reading content.`, {
+        exact: true,
+      }).waitFor();
+    }
     expect(await page.getByRole('button', { name: 'Play before' }).isDisabled()).toBe(true);
 
     const input = page.getByLabel('Report file', { exact: true });
@@ -96,6 +101,7 @@ it('opens the built viewer under a subfolder and works without requests after lo
       document.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, cancelable: true }));
     }, json);
     await page.getByRole('heading', { name: 'dropped.json' }).waitFor();
+    await page.getByText('No findings in this report.', { exact: true }).waitFor();
     await page.getByLabel('Report page', { exact: true }).selectOption('1');
     await page.getByRole('heading', { name: literal, exact: true }).waitFor();
     expect(await page.locator('[data-report-markup]').count()).toBe(0);

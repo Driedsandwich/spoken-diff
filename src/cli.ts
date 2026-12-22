@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { captureSource, launchBrowser, transcript } from './browser/index.ts';
-import { renderJSON } from './core/index.ts';
+import { comparisonNotices, renderJSON, transcriptNotices } from './core/index.ts';
+import { hasCaptureLimit } from './core/notices.ts';
 import { comparePages, writeReport } from './report.ts';
 import { baseURL, httpURL, openSite, pageURL } from './sources.ts';
 import type { Site } from './sources.ts';
@@ -92,7 +93,7 @@ async function main(argv: string[]): Promise<void> {
     }
     if (values.json) process.stdout.write(JSON.stringify({ schemaVersion: 1, transcript: result }, null, 2) + '\n');
     else {
-      process.stdout.write(['Reading order', ...result.reading.map(item => item.phrase), '',
+      process.stdout.write([...transcriptNotices(result), 'Reading order', ...result.reading.map(item => item.phrase), '',
         `Tab order (${result.tab.status})`, ...result.tab.entries.map(item => item.phrase), '',
         'Click targets skipped by Tab', ...result.tab.unreachable.map(item => item.hint ? `${item.phrase} (${item.hint})` : item.phrase), ''].join('\n'));
     }
@@ -107,7 +108,16 @@ async function main(argv: string[]): Promise<void> {
   if (values.json) process.stdout.write(renderJSON(reports));
   else {
     const reportsWithChanges = reports.filter(report => report.changes.length > 0).length;
-    process.stdout.write(`${reportsWithChanges} of ${reports.length} pages have changes.\n`);
+    const limited = reports.some(hasCaptureLimit);
+    const withheld = reports.filter(report => report.warnings?.includes('same-source-varies')).length;
+    const summary = withheld === reports.length ? 'Comparison withheld.'
+      : `${reportsWithChanges} of ${reports.length} pages have ${limited ? 'observed ' : ''}changes.`;
+    const notes = reports.flatMap(report => [
+      ...comparisonNotices(report).map(note => `${report.page} · ${note}`),
+      ...(['before', 'after'] as const).flatMap(side =>
+        transcriptNotices(report[side]).map(note => `${report.page} (${side}) · ${note}`)),
+    ]);
+    process.stdout.write([summary, ...notes, ''].join('\n'));
   }
   if (audio === 'unavailable') process.stderr.write('Audio skipped. No local speech provider was found.\n');
   if (audio === 'failed') throw new Error('Audio synthesis failed. The text report is available.');

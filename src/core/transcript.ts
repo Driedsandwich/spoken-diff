@@ -23,11 +23,15 @@ const labels: Record<string, string> = {
   checkbox: 'check box', combobox: 'combo box', togglebutton: 'toggle button',
   spinbutton: 'spin button', Iframe: 'frame', unannounced: 'unannounced focus stop',
 };
-const stateKeys = ['checked', 'expanded', 'disabled', 'required', 'invalid', 'current'] as const;
+export const stateKeys = ['checked', 'pressed', 'selected', 'readOnly', 'expanded', 'disabled',
+  'required', 'invalid', 'current'] as const satisfies readonly (keyof States)[];
 
 export function phraseForState(key: keyof States, value: States[keyof States]): string | undefined {
   if (value === undefined) return undefined;
   if (key === 'checked') return value === 'mixed' ? 'partly checked' : value ? 'checked' : 'not checked';
+  if (key === 'pressed') return value === 'mixed' ? 'partly pressed' : value ? 'pressed' : 'not pressed';
+  if (key === 'selected') return value ? 'selected' : 'not selected';
+  if (key === 'readOnly') return value ? 'read only' : 'editable';
   if (key === 'expanded') return value ? 'expanded' : 'collapsed';
   if (key === 'disabled') return value ? 'disabled' : 'enabled';
   if (key === 'required') return value ? 'required' : 'optional';
@@ -47,7 +51,7 @@ export function roleLabel(role: string): string {
 
 /** Render the speech approximation without Markdown or browser dependencies. */
 export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>): string {
-  const { role, name, states, level, context } = entry;
+  const { role, name, description, states, level, context } = entry;
   const parts = [role === 'row' && context.table?.row ? `row ${context.table.row}` : roleLabel(role)];
   if (level !== undefined) parts.push(`level ${level}`);
   if (name) parts.push(name);
@@ -75,6 +79,7 @@ export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>): string 
   if (landmark && !landmarks.has(role)) {
     parts.push(`in ${[landmark.name, roleLabel(landmark.role)].filter(Boolean).join(' ')} landmark`);
   }
+  if (description) parts.push(`description ${description}`);
   return parts.join(', ');
 }
 
@@ -178,10 +183,12 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
       };
     }
     const exposed = !scope.hidden && !node.ignored;
+    const description = exposed && node.description ? cleanText(node.description) : '';
     const value: Omit<Announcement, 'phrase'> = {
       key: node.key, identity: node.identity,
       role: exposed ? node.role : 'unannounced',
       name: exposed ? cleanText(node.name) : '',
+      ...(description && { description }),
       states: exposed ? node.states ?? {} : {}, context: exposed ? context : {},
       ...(node.rectangle && { rectangle: node.rectangle }),
       ...(exposed && node.hint && { hint: cleanText(node.hint) }),

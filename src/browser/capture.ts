@@ -1,12 +1,15 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { CDPSession, Page } from 'playwright';
 import { buildTranscript } from '../core/transcript.ts';
-import type { Identity, ScreenshotRectangle, Snapshot, SnapshotNode, States, Transcript } from '../core/types.ts';
+import type { CaptureWarning, Identity, ScreenshotRectangle, Snapshot, SnapshotNode, States, Transcript } from '../core/types.ts';
 
 interface AXNode {
   nodeId: string;
   ignored: boolean;
   role?: { value?: unknown };
   name?: { value?: unknown };
+  description?: { value?: unknown };
+  ignoredReasons?: { name: string }[];
   properties?: { name: string; value: { value?: unknown } }[];
   childIds?: string[];
   backendDOMNodeId?: number;
@@ -29,6 +32,7 @@ interface ElementInfo {
   hidden: boolean;
   scope: string;
   nodeType: number;
+  closedShadow: boolean;
 }
 
 const clickRoles = new Set([
@@ -38,6 +42,8 @@ const clickRoles = new Set([
 ]);
 const nonTargets = new Set(['html', 'body', 'label', 'iframe', 'frame']);
 const booleanStates = ['expanded', 'disabled', 'required'] as const;
+const nativeControls = new Set(['button', 'input', 'select', 'textarea']);
+const observationMs = 250;
 
 /** Optional upper bound for real Tab key presses. */
 export interface CaptureOptions {
@@ -53,10 +59,12 @@ function domIndex(root: DOMNode): Map<number, ElementInfo> {
     const pairs = node.attributes ?? [];
     for (let i = 0; i + 1 < pairs.length; i += 2) attributes.set(pairs[i]!, pairs[i + 1]!);
     const id = attributes.get('id');
+    const controlName = nativeControls.has(node.localName) && attributes.get('name');
     const hiddenHere = hidden || attributes.get('aria-hidden')?.trim().toLowerCase() === 'true';
     byId.set(node.backendNodeId, {
-      identity: { path, ...(id && { id: scope ? `${scope}:${id}` : id }) },
+      identity: { path, ...(id && { id: scope ? `${scope}:${id}` : id }), ...(controlName && { controlName }) },
       tag: node.localName, attributes, hidden: hiddenHere, scope, nodeType: node.nodeType,
+      closedShadow: node.shadowRoots?.some(shadow => shadow.shadowRootType === 'closed') ?? false,
     });
 
     let element = 0;
@@ -77,6 +85,7 @@ function domIndex(root: DOMNode): Map<number, ElementInfo> {
 function normalize(ax: AXNode, element: ElementInfo | undefined, parent?: string): SnapshotNode {
   const role = typeof ax.role?.value === 'string' ? ax.role.value : 'generic';
   const name = typeof ax.name?.value === 'string' ? ax.name.value : '';
+  const description = ax.description?.value;
   const values = new Map(ax.properties?.map(property => [property.name, property.value.value]));
   const states: States = {};
   for (const key of booleanStates) {
@@ -87,10 +96,16 @@ function normalize(ax: AXNode, element: ElementInfo | undefined, parent?: string
   if (states.required === undefined && (required === 'true' || required === 'false')) {
     states.required = required === 'true';
   }
-  const checked = values.get('checked');
-  if (checked === 'mixed') states.checked = checked;
-  else if (checked === true || checked === 'true') states.checked = true;
-  else if (checked === false || checked === 'false') states.checked = false;
+  for (const key of ['checked', 'pressed'] as const) {
+    const value = values.get(key);
+    if (value === 'mixed') states[key] = value;
+    else if (value === true || value === 'true') states[key] = true;
+    else if (value === false || value === 'false') states[key] = false;
+  }
+  const selected = values.get('selected');
+  if (typeof selected === 'boolean') states.selected = selected;
+  const readOnly = values.get('readonly');
+  if (typeof readOnly === 'boolean') states.readOnly = readOnly;
   const invalid = values.get('invalid');
   if (invalid === true || invalid === 'true') states.invalid = true;
   else if (typeof invalid === 'string' && invalid !== 'false') states.invalid = invalid;
@@ -109,6 +124,7 @@ function normalize(ax: AXNode, element: ElementInfo | undefined, parent?: string
   return {
     key: ax.nodeId, ...(parent !== undefined && { parent }),
     identity: element?.identity ?? {}, role, name, states,
+    ...(typeof description === 'string' && description && { description }),
     ignored: ax.ignored, hidden: element?.hidden ?? false,
     focusable: values.get('focusable') === true,
     ...(role === 'heading' && typeof level === 'number' && { level }),
@@ -135,14 +151,29 @@ function treeOrder(axNodes: AXNode[]): { ax: AXNode; parent?: string }[] {
   return result;
 }
 
-function measureCandidates(this: Document, ...elements: Element[]) {
+function readingFingerprint(nodes: AXNode[]): string {
+  const significantProperties = new Set(['checked', 'pressed', 'selected', 'readonly', 'expanded', 'disabled',
+    'required', 'invalid', 'level', 'live']);
+  return JSON.stringify(treeOrder(nodes).flatMap(({ ax }) => {
+    if (ax.ignored || ax.role?.value === 'InlineTextBox') return [];
+    return [[ax.role?.value, ax.name?.value, ax.description?.value, ax.properties
+      ?.filter(property => significantProperties.has(property.name)).map(property => [property.name, property.value.value])]];
+  }));
+}
+
+function measureCandidates(this: Document, hasNativeModal: boolean, ...elements: Element[]) {
   const forms = Array.from(this.forms);
   return elements.map(element => {
     let ancestor: Element | null = element;
     let inert = false;
+    let inModal = false;
     while (ancestor) {
       if (ancestor.hasAttribute('inert')) {
         inert = true;
+        break;
+      }
+      if (ancestor.matches('dialog:modal')) {
+        inModal = true;
         break;
       }
       const root = ancestor.getRootNode();
@@ -150,7 +181,7 @@ function measureCandidates(this: Document, ...elements: Element[]) {
     }
     const visible = element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
       && element.getClientRects().length > 0;
-    const enabled = !inert && !element.matches(':disabled');
+    const enabled = !inert && (!hasNativeModal || inModal) && !element.matches(':disabled');
     const radio = element instanceof HTMLInputElement && element.type === 'radio' && element.name
       ? JSON.stringify([forms.indexOf(element.form!), element.name]) : undefined;
     return {
@@ -179,6 +210,7 @@ async function visibleRectangle(
 
 async function capture(
   page: Page, session: CDPSession, maxTabs: number, onReadingSnapshot: CaptureOptions['onReadingSnapshot'],
+  warnings: Set<CaptureWarning>,
 ): Promise<Snapshot> {
   await session.send('Accessibility.enable');
   const { frameTree } = await session.send('Page.getFrameTree');
@@ -200,6 +232,14 @@ async function capture(
       session.send('DOMDebugger.getEventListeners', { objectId: documentId, depth: -1, pierce: true }),
     ]);
     const elements = domIndex(root);
+    const observedAt = performance.now();
+    if (frameTree.childFrames?.length || [...elements.values()].some(element => /^(iframe|frame)$/u.test(element.tag))) {
+      warnings.add('frames');
+    }
+    if ([...elements.values()].some(element => element.closedShadow)) warnings.add('closed-shadow');
+    if (rawAX.some(ax => !ax.ignored && ax.properties?.some(property =>
+      property.name === 'live' && /^(polite|assertive)$/u.test(String(property.value.value))))) warnings.add('live-regions');
+    const hasNativeModal = rawAX.some(ax => ax.ignoredReasons?.some(reason => reason.name === 'activeModalDialog'));
     const clickListeners = new Set(listeners.filter(listener => listener.type === 'click').map(listener => listener.backendNodeId));
     const byBackend = new Map<number, SnapshotNode>();
     const nodes = treeOrder(rawAX).map(({ ax, parent }) => {
@@ -230,7 +270,7 @@ async function capture(
       if (!resolved.length) continue;
       const measured = await session.send('Runtime.callFunctionOn', {
         objectId: documentId, functionDeclaration: measureCandidates.toString(),
-        arguments: resolved.map(({ objectId }) => ({ objectId })), returnByValue: true,
+        arguments: [{ value: hasNativeModal }, ...resolved.map(({ objectId }) => ({ objectId }))], returnByValue: true,
       });
       if (measured.exceptionDetails) throw new Error('Chromium could not inspect click targets.');
       const observations = measured.result.value as ReturnType<typeof measureCandidates>;
@@ -255,7 +295,7 @@ async function capture(
       });
     }
 
-    async function activeElement(): Promise<{ key: string; frame: boolean } | null> {
+    async function activeElement(): Promise<{ key: string; opaque: boolean } | null> {
       const active = await evaluate(`(() => {
         let element = document.activeElement;
         while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
@@ -277,8 +317,14 @@ async function capture(
         nodes.push(node);
         byBackend.set(id, node);
       }
-      return { key: node.key, frame: dom.localName === 'iframe' || dom.localName === 'frame' };
+      return { key: node.key, opaque: dom.localName === 'iframe' || dom.localName === 'frame'
+        || (elements.get(id)?.closedShadow ?? false) };
     }
+
+    const remaining = observationMs - (performance.now() - observedAt);
+    if (remaining > 0) await delay(remaining);
+    const { nodes: observedAX } = await session.send('Accessibility.getFullAXTree');
+    if (readingFingerprint(rawAX) !== readingFingerprint(observedAX)) warnings.add('reading-changed');
 
     if (onReadingSnapshot) {
       const { cssVisualViewport } = await session.send('Page.getLayoutMetrics');
@@ -300,19 +346,19 @@ async function capture(
 }
 
 async function probeTab(
-  page: Page, active: () => Promise<{ key: string; frame: boolean } | null>,
+  page: Page, active: () => Promise<{ key: string; opaque: boolean } | null>,
   maxTabs: number, expectedStop: boolean,
 ): Promise<Snapshot['tab']> {
   const initial = await active();
   let trace = initial ? [initial.key] : [];
   let prefix: string[] | undefined;
-  let opaqueFrame = initial?.frame ?? false;
+  let opaqueStop = initial?.opaque ?? false;
   let idle = 0;
   const finish = (status: Snapshot['tab']['status'], presses: number, cycle: (string | null)[] = []) => ({
-    status: opaqueFrame ? 'limit' as const : status,
+    status: opaqueStop ? 'limit' as const : status,
     order: [...new Set([...trace, ...(prefix ?? [])])],
     presses,
-    cycle: opaqueFrame ? [] : cycle,
+    cycle: opaqueStop ? [] : cycle,
   });
 
   for (let presses = 1; presses <= maxTabs; presses++) {
@@ -329,7 +375,7 @@ async function probeTab(
       continue;
     }
     idle = 0;
-    opaqueFrame ||= focused.frame;
+    opaqueStop ||= focused.opaque;
     if (prefix?.includes(focused.key)) return finish('complete', presses);
     const previous = trace.lastIndexOf(focused.key);
     trace.push(focused.key);
@@ -350,7 +396,10 @@ export async function capturePage(page: Page, options: CaptureOptions = {}): Pro
   if (!Number.isSafeInteger(maxTabs) || maxTabs < 1) throw new RangeError('maxTabs must be a positive integer.');
   const session = await page.context().newCDPSession(page);
   try {
-    return buildTranscript(await capture(page, session, maxTabs, options.onReadingSnapshot));
+    const warnings = new Set<CaptureWarning>();
+    const result = buildTranscript(await capture(page, session, maxTabs, options.onReadingSnapshot, warnings));
+    if (warnings.size) result.warnings = [...warnings];
+    return result;
   } finally {
     await session.detach().catch(() => undefined);
   }

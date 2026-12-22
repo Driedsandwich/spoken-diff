@@ -3,8 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { EspeakNgProvider } from '../src/audio.ts';
-import { audioScriptLines } from '../src/core/render.ts';
-import { cleanText } from '../src/core/transcript.ts';
+import { pageAudioScriptLines } from '../src/core/render.ts';
 import type { PageReport } from '../src/core/types.ts';
 import { comparePages } from '../src/report.ts';
 import type { AudioClip, Cue, Side } from '../src/app/types.ts';
@@ -36,7 +35,7 @@ function samples(wave: Buffer): Buffer {
 }
 
 async function buildClip(page: PageReport, side: Side, staging: string): Promise<AudioClip> {
-  const script = [{ text: `Page ${cleanText(page.page)}.` }, ...audioScriptLines(page[side])];
+  const script = pageAudioScriptLines(page, side);
   const wavePath = join(staging, `${side}.wav`);
   const rawPath = join(staging, `${side}.pcm`);
   const mp3Path = join(staging, `${side}.mp3`);

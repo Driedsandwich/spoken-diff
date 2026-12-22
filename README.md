@@ -45,22 +45,26 @@ node src/cli.ts compare --before-folder sample/before --after-folder sample/afte
 - `--output DIR` writes `report.json`, `comment.md`, `before.txt`, and `after.txt`. Add `--audio` to also write the before and after clips when a provider is available. Use a fresh output directory for each run so clips from an earlier run are easy to distinguish.
 - Exit code **0** means capture completed, whether or not changes were detected or a local speech engine was installed. **1** means capture, file I/O, or requested synthesis failed. **2** means invalid command usage. Findings have no effect on the exit code.
 
+For a build folder, `/help` can resolve to `help/index.html` or `help.html`. An unresolved route fails with HTTP 404. For a client-side history route, compare served previews that implement the application's route fallback. Successful URL captures require a document response. HTTP failures and explicit non-document media types fail the command.
+
+The CLI checks repeat captures for stability. A comparison of the same source against itself produces zero findings and notes when the captures differ. Comparisons of distinct sources keep the first observation for each version and warn when repeat captures differ. Warnings also cover incomplete Tab probes, unavailable frame contents, closed shadow roots, live regions, early reading changes, failed resources, script errors, and uncertain matches. Plain output, the comment, the viewer, and the speech scripts show the applicable notes. In version 1 JSON, optional `warnings` arrays on transcripts and pages contain diagnostic codes. `tab.status` records the completeness of the keyboard probe. A successful exit can include warnings.
+
 The shop refactor in `sample/before` and `sample/after` includes reference screenshots. The `sample/visual-before` and `sample/visual-after` pair changes only the background color and produces an empty diff.
 
 ## TypeScript API
 
 ```ts
-import { diff, renderMarkdown, transcript } from './src/index.ts';
+import { analyzeDiff, renderMarkdown, transcript } from './src/index.ts';
 
 const before = await transcript('<button id="buy">Add to cart</button>');
 const after = await transcript('<div id="buy" onclick="void 0">Add to cart</div>');
-const changes = diff(before, after);
-const comment = renderMarkdown([{ page: '/', before, after, changes }]);
+const comparison = analyzeDiff(before, after);
+const comment = renderMarkdown([{ page: '/', before, after, ...comparison }]);
 ```
 
-`transcript` also accepts an existing Playwright Chromium `Page`, with an optional `maxTabs` setting. It leaves that page open at the last focus stop. The reading capture precedes the keyboard probe. Each announcement includes a capture-local key, optional identity hints for alignment, role, name, states, heading level when available, context, and a plain phrase. Tab traces additionally include completion status, click targets skipped by Tab, and any observed focus cycle. The visible-text hint on an unnamed click target identifies it in diagnostics and carries no accessible-name meaning.
+`transcript` also accepts an existing Playwright Chromium `Page`, with an optional `maxTabs` setting. It leaves that page open at the last focus stop. The reading capture precedes the keyboard probe. Each announcement includes a capture-local key, optional identity hints for alignment, role, name, states, heading level when available, context, and a plain phrase. Chromium-computed accessible descriptions appear in the announcement and its plain phrase when available. Tab traces additionally include completion status, click targets skipped by Tab, and any observed focus cycle. The visible-text hint on an unnamed click target identifies it in diagnostics and carries no accessible-name meaning.
 
-`src/core/index.ts` exports the pure functions and types for Vite or Node consumers. `buildTranscript` converts a normalized `Snapshot` to a `Transcript`. `diff` compares two transcripts and produces typed `Change` entries with severity, sequence and a sentence. `renderMarkdown`, `renderJSON`, and `renderAudioScript` format the results. The top-level entry also exports the Node speech providers. `SpeechProvider.synthesize` takes plain text and an output filename, and `findSpeechProvider` returns `undefined` when neither adapter is available.
+`src/core/index.ts` exports the pure functions and types for Vite or Node consumers. `buildTranscript` converts a normalized `Snapshot` to a `Transcript`. `diff` compares two transcripts and produces typed `Change` entries with severity, sequence and a sentence. `analyzeDiff` returns the same changes together with alignment warnings for use in a page report. `renderMarkdown`, `renderJSON`, and `renderAudioScript` format the results. The top-level entry also exports the Node speech providers. `SpeechProvider.synthesize` takes plain text and an output filename, and `findSpeechProvider` returns `undefined` when neither adapter is available.
 
 ## GitHub Action
 

@@ -1,4 +1,5 @@
 import type { Announcement, Change, Identity, PageReport, ReadingContext, ScreenshotRectangle, States, Transcript } from '../core/types.ts';
+import { captureWarnings, comparisonWarnings } from '../core/notices.ts';
 import type { AudioClip, Cue, PageMedia, SideMedia, WorkerIssue } from './types.ts';
 
 type RecordValue = Record<string, unknown>;
@@ -19,13 +20,15 @@ function array<T>(value: unknown, accepts: (value: unknown) => value is T): valu
 }
 
 function identity(value: unknown): value is Identity {
-  return record(value) && optional(value.id, string) && optional(value.path, string);
+  return record(value) && optional(value.id, string) && optional(value.path, string) && optional(value.controlName, string);
 }
 
 function states(value: unknown): value is States {
   if (!record(value)) return false;
   const booleanOrString = (part: unknown): part is boolean | string => bool(part) || string(part);
   return (value.checked === 'mixed' || optional(value.checked, bool))
+    && (value.pressed === 'mixed' || optional(value.pressed, bool))
+    && optional(value.selected, bool) && optional(value.readOnly, bool)
     && optional(value.expanded, bool) && optional(value.disabled, bool) && optional(value.required, bool)
     && optional(value.invalid, booleanOrString) && optional(value.current, booleanOrString);
 }
@@ -46,13 +49,19 @@ function rectangle(value: unknown): value is ScreenshotRectangle {
 function announcement(value: unknown): value is Announcement {
   return record(value) && string(value.key) && identity(value.identity) && string(value.role)
     && string(value.name) && states(value.states) && context(value.context) && string(value.phrase)
-    && optional(value.hint, string) && optional(value.level, finite) && optional(value.rectangle, rectangle);
+    && optional(value.hint, string) && optional(value.description, string)
+    && optional(value.level, finite) && optional(value.rectangle, rectangle);
+}
+
+function validWarnings<T extends string>(value: unknown, messages: Record<T, string>): value is T[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.every(item => string(item) && Object.hasOwn(messages, item)));
 }
 
 function transcript(value: unknown): value is Transcript {
   if (!record(value) || !record(value.tab)) return false;
   const { tab } = value;
   return array(value.reading, announcement)
+    && validWarnings(value.warnings, captureWarnings)
     && (tab.status === 'complete' || tab.status === 'trap' || tab.status === 'limit')
     && nonNegative(tab.presses) && array(tab.entries, announcement)
     && array(tab.unreachable, announcement) && array(tab.cycle, announcement);
@@ -60,6 +69,7 @@ function transcript(value: unknown): value is Transcript {
 
 const changeKinds = new Set<unknown>([
   'name lost', 'name gained', 'name changed', 'role changed', 'heading level changed', 'order moved',
+  'description lost', 'description gained', 'description changed',
   'item vanished', 'item new', 'state changed', 'context changed', 'now unreachable by keyboard', 'focus trap',
 ]);
 
@@ -102,7 +112,7 @@ type InputPage = PageReport & { media?: PageMedia };
 
 function page(value: unknown): value is InputPage {
   return record(value) && string(value.page) && transcript(value.before) && transcript(value.after)
-    && array(value.changes, change) && optional(value.media, media);
+    && array(value.changes, change) && optional(value.media, media) && validWarnings(value.warnings, comparisonWarnings);
 }
 
 export function validate(value: unknown): { pages: InputPage[] } | WorkerIssue {

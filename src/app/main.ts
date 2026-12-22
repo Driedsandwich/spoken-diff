@@ -1,5 +1,6 @@
 import { createBrowserController } from './browser.ts';
 import { examples } from './index.ts';
+import { comparisonNotices, hasCaptureLimit, transcriptNotices } from '../core/notices.ts';
 import type { AppState, PageView } from './index.ts';
 import type { AnnouncementComparison, Progress, ReportView } from './types.ts';
 
@@ -89,6 +90,12 @@ function showPage(page: PageView): void {
   const raw = page.report;
   byId('page-heading').textContent = raw.page;
   const content = document.createDocumentFragment();
+  for (const note of comparisonNotices(raw)) content.append(element('p', note));
+  for (const side of sides) {
+    for (const note of transcriptNotices(raw[side])) {
+      content.append(element('p', `${side === 'before' ? 'Before' : 'After'} · ${note}`));
+    }
+  }
   content.append(element('h4', 'Findings'));
   if (page.findings.length) {
     const findings = lazyList(`Grouped findings (${page.findings.length})`, page.findings, finding => {
@@ -102,13 +109,11 @@ function showPage(page: PageView): void {
     findings.open = true;
     content.append(findings, lazyList(`Raw findings (${raw.changes.length})`, raw.changes,
       change => element('pre', JSON.stringify(change, null, 2))));
-  } else content.append(element('p', 'No findings for this page.'));
+  } else if (!raw.warnings?.includes('same-source-varies')) {
+    content.append(element('p', hasCaptureLimit(raw) ? 'No findings in the captured data for this page.' : 'No findings for this page.'));
+  }
 
   content.append(element('h4', 'Announcements'));
-  for (const side of sides) {
-    if (raw[side].tab.status === 'limit') content.append(element('p', `The ${side} Tab trace is incomplete.`));
-    if (raw[side].tab.status === 'trap') content.append(element('p', `The ${side} Tab trace repeats a focus cycle.`));
-  }
   content.append(
     lazyList('Reading order', page.announcements.reading, announcementDetails),
     lazyList('Tab order', page.announcements.tab, announcementDetails),
@@ -209,7 +214,10 @@ app.subscribe(state => {
           option.value = String(index);
           return option;
         }));
-        updateText(status, state.kind === 'no-finding' ? 'No findings in this report.'
+        const limited = result.pages.some(entry => hasCaptureLimit(entry.report));
+        const withheld = result.pages.every(entry => entry.report.warnings?.includes('same-source-varies'));
+        updateText(status, state.kind === 'no-finding' ? (withheld ? 'Comparison withheld.'
+          : limited ? 'No findings in the captured data. See page notes.' : 'No findings in this report.')
           : `${result.findingCount} grouped findings, ${result.highCount} high severity, from ${result.rawCount} raw findings.`);
       }
       if (renderedPage !== page) {

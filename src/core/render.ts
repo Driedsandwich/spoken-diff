@@ -1,17 +1,12 @@
 import { cleanText } from './transcript.ts';
 import { compareFindings, groupFindings } from './group.ts';
+import { comparisonNotices, hasCaptureLimit, readingUncertain, transcriptNotices } from './notices.ts';
 import type { Announcement, PageReport, Transcript } from './types.ts';
 
 /** Encode Markdown punctuation and break potential at-mentions and issue references. */
 export function escapeMarkdown(value: string): string {
   return cleanText(value).replace(/[@#]/gu, '$&\u200b').replace(/[!-/:-@[-`{-~]/gu,
     character => `&#${character.codePointAt(0)};`);
-}
-
-function tabNote(tab: Transcript['tab']): string {
-  if (tab.status === 'limit') return 'Tab trace is incomplete.';
-  if (tab.status === 'trap') return 'Tab repeats the recorded focus cycle.';
-  return '';
 }
 
 function readingLines(entries: Announcement[], empty: string): string[] {
@@ -23,11 +18,9 @@ function clickTarget(entry: Announcement): string {
 }
 
 function transcriptLines(transcript: Transcript): string[] {
-  const note = tabNote(transcript.tab);
   return [
     '**Reading order**', '', ...readingLines(transcript.reading, 'No reading entries.'), '',
     '**Tab order**', '', ...readingLines(transcript.tab.entries, 'No focus stops.'), '',
-    ...(note ? [note, ''] : []),
     ...(transcript.tab.cycle.length ? ['**Focus cycle**', '', ...readingLines(transcript.tab.cycle, ''), ''] : []),
     ...(transcript.tab.unreachable.length ?
       ['**Click targets skipped by Tab**', '', ...transcript.tab.unreachable.map(entry => `- ${escapeMarkdown(clickTarget(entry))}`), ''] : []),
@@ -40,10 +33,17 @@ export function renderMarkdown(reports: readonly PageReport[]): string {
   rows.sort((a, b) => compareFindings(a.finding, b.finding));
   const high = rows.filter(row => row.finding.severity === 'high').length;
   const pageCount = `${reports.length} ${reports.length === 1 ? 'page' : 'pages'}`;
-  const summary = rows.length ? `${rows.length} ${rows.length === 1 ? 'change' : 'changes'} (${high} high severity)`
-    : 'no changes detected';
+  const withheld = reports.filter(report => report.warnings?.includes('same-source-varies')).length;
+  const limited = reports.filter(hasCaptureLimit).length;
+  const provisional = reports.some(report => readingUncertain(report.before) || readingUncertain(report.after));
+  const summary = rows.length
+    ? `${rows.length} ${provisional ? 'observed ' : ''}${rows.length === 1 ? 'change' : 'changes'} (${high} high severity)`
+    : withheld === reports.length && withheld ? 'comparison withheld'
+      : limited ? 'no changes detected in the captured data' : 'no changes detected';
   const partial = reports.filter(report => report.before.tab.status === 'limit' || report.after.tab.status === 'limit').length;
   const lines = [`**Screen-reader comparison** · ${summary} across ${pageCount}.`, ''];
+  if (withheld) lines.push(`Comparison withheld on ${withheld} of ${pageCount} because repeat captures differed.`, '');
+  if (limited) lines.push(`Capture or matching limits apply on ${limited} of ${pageCount}. See the page notes and JSON report.`, '');
   if (partial) lines.push(`Tab capture was incomplete on ${partial} of ${pageCount}.`, '');
   const encoder = new TextEncoder();
   const bytes = (line: string) => encoder.encode(line).length + 1;
@@ -70,15 +70,18 @@ export function renderMarkdown(reports: readonly PageReport[]): string {
   let budget = 40_000;
   for (const report of reports) {
     const title = escapeMarkdown(shortened(report.page, 120));
-    const overhead = 2 * bytes(title) + 300;
+    const pageNotes = comparisonNotices(report).flatMap(note => [`**${title}** · ${note}`, '']);
+    const overhead = 2 * bytes(title) + 300 + pageNotes.reduce((sum, line) => sum + bytes(line), 0);
     if (budget < overhead) {
       lines.push('Additional page transcripts are available in the JSON report.', '');
       break;
     }
     budget -= overhead;
+    lines.push(...pageNotes);
     for (const side of ['before', 'after'] as const) {
       lines.push('<details>', `<summary>${side === 'before' ? 'Before' : 'After'} · ${title}</summary>`, '');
-      for (const line of transcriptLines(report[side])) {
+      const notes = transcriptNotices(report[side]).flatMap(note => [note, '']);
+      for (const line of [...notes, ...transcriptLines(report[side])]) {
         const cost = bytes(line);
         if (cost > budget) {
           lines.push('Transcript shortened. See the JSON report for all entries.', '');
@@ -102,14 +105,21 @@ export function renderJSON(reports: readonly PageReport[]): string {
 export function audioScriptLines(transcript: Transcript): { text: string; announcementKey?: string }[] {
   const phrases = (entries: Announcement[], format = (entry: Announcement) => entry.phrase) =>
     entries.map(entry => ({ text: `${cleanText(format(entry))}.`, announcementKey: entry.key }));
-  const note = tabNote(transcript.tab);
   return [
+    ...transcriptNotices(transcript).map(text => ({ text })),
     { text: 'Reading order.' }, ...(transcript.reading.length ? phrases(transcript.reading) : [{ text: 'No reading entries.' }]),
     { text: '' }, { text: 'Tab order.' }, ...(transcript.tab.entries.length ? phrases(transcript.tab.entries) : [{ text: 'No focus stops.' }]),
-    ...(note ? [{ text: note }] : []),
     ...(transcript.tab.unreachable.length ?
       [{ text: '' }, { text: 'Click targets skipped by Tab.' }, ...phrases(transcript.tab.unreachable, clickTarget)] : []),
     { text: '' },
+  ];
+}
+
+export function pageAudioScriptLines(report: PageReport, side: 'before' | 'after'): ReturnType<typeof audioScriptLines> {
+  return [
+    { text: `Page ${cleanText(report.page)}.` },
+    ...comparisonNotices(report).map(text => ({ text })),
+    ...audioScriptLines(report[side]),
   ];
 }
 

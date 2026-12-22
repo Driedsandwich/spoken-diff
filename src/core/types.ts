@@ -1,6 +1,9 @@
 /** Values exposed by Chromium, with current supplemented from aria-current. */
 export interface States {
   checked?: boolean | 'mixed';
+  pressed?: boolean | 'mixed';
+  selected?: boolean;
+  readOnly?: boolean;
   expanded?: boolean;
   disabled?: boolean;
   required?: boolean;
@@ -12,6 +15,8 @@ export interface States {
 export interface Identity {
   id?: string;
   path?: string;
+  /** Native form-control name, used as a hint when it distinguishes similar controls. */
+  controlName?: string;
 }
 
 export interface Landmark {
@@ -45,6 +50,7 @@ export interface Announcement {
   identity: Identity;
   role: string;
   name: string;
+  description?: string;
   states: States;
   level?: number;
   context: ReadingContext;
@@ -67,7 +73,14 @@ export interface TabOrder {
 export interface Transcript {
   reading: Announcement[];
   tab: TabOrder;
+  warnings?: CaptureWarning[];
 }
+
+export type CaptureWarning = 'frames' | 'closed-shadow' | 'live-regions' | 'reading-changed'
+  | 'replay-changed' | 'resource-failed' | 'script-error';
+
+export type ComparisonWarning = 'same-source-varies' | 'ambiguous-replacement' | 'competing-matches'
+  | 'ambiguous-focus' | 'repeated-announcement-count';
 
 /** Normalized Chromium node or browser-observed element. Parents precede children. */
 export interface SnapshotNode {
@@ -76,6 +89,7 @@ export interface SnapshotNode {
   identity: Identity;
   role: string;
   name: string;
+  description?: string;
   states?: States;
   level?: number;
   row?: number;
@@ -103,6 +117,7 @@ export interface Snapshot {
 
 export type ChangeKind =
   | 'name lost' | 'name gained' | 'name changed' | 'role changed'
+  | 'description lost' | 'description gained' | 'description changed'
   | 'heading level changed' | 'order moved' | 'item vanished' | 'item new'
   | 'state changed' | 'context changed' | 'now unreachable by keyboard' | 'focus trap';
 
@@ -120,4 +135,5 @@ export interface PageReport {
   before: Transcript;
   after: Transcript;
   changes: Change[];
+  warnings?: ComparisonWarning[];
 }
