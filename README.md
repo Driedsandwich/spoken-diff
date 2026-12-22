@@ -15,6 +15,21 @@ npm test
 
 On Linux, add `--with-deps` to the Playwright install command if Chromium's system libraries are missing. Install `espeak-ng` with your system package manager for WAV output. On macOS, the included `say` utility can produce AIFF output. The capture, comparison and speech engines run locally without service accounts or API keys.
 
+## Report viewer
+
+Install eSpeak NG and FFmpeg with its MP3 encoder, in addition to the setup above. Build and test the static viewer.
+
+```sh
+npm run build
+npm run test:smoke
+```
+
+Serve the contents of `dist/` from a static site. Relative asset paths let the viewer work under a subfolder. The build captures the shop refactor with Chromium, takes both screenshots, and synthesizes both speech transcripts as compact MP3 clips. Opening the viewer runs that comparison report through the worker and displays its findings. The **Visual-only shop change** example demonstrates a comparison with no findings.
+
+Choose or drop the `report.json` from a CLI comparison or an Action artifact. The viewer groups related findings by element on each page and keeps the individual findings available. Expand the announcement sequences to see before and after text, losses, sequence positions, and screenshot rectangles when recorded. Use **Play before**, **Play after**, and **Stop** for the example clips. For a downloaded artifact with separate clips, attach the audio files using the corresponding file inputs. The viewer shows the current speech line when the clip has timing data.
+
+The unstyled page uses the framework-free controller in `src/app/`. A replacement view can instantiate `createBrowserController()` from `src/app/browser.ts`, read `getState()`, subscribe with `subscribe(listener)`, and call `dispatch(action)`. The subscriber receives the current state immediately and an unsubscribe function is returned. Report reading, validation, grouping, and announcement pairing run in a Web Worker. Successive loads terminate the previous worker and discard stale messages. The deployed page bundles the examples and worker, reads selected files locally, and makes zero network requests after loading.
+
 ## CLI
 
 ```sh
@@ -74,6 +89,6 @@ jobs:
 
 Replace `OWNER/REPO@REF` with this action's repository and pinned revision. Set the preview inputs for the PR being compared. To use local builds, pass `before-folder` and `after-folder` and arrange for the caller to build or download those versions before invoking the action. Keep a single comparison invocation per PR in a run and use the demonstrated concurrency group to prevent simultaneous comment creation.
 
-The action writes the comparison to the job summary first. It creates or edits one marked comment owned by the workflow bot. Read-only fork tokens still get the summary and report artifact. The artifact contains the complete JSON, Markdown, speech scripts, and any clips. The comment links to the clips through the artifact download, which follows GitHub sign-in, repository access, and retention rules. The action uses the workflow's automatic token to edit comments.
+The action writes the comparison to the job summary first. It creates or edits one marked comment owned by the workflow bot. The comment uses the same grouping as the viewer and lists the individual parts of each finding. Read-only fork tokens still get the summary and report artifact. The artifact contains the complete JSON, Markdown, speech scripts, and any clips. The comment links to the clips through the artifact download, which follows GitHub sign-in, repository access, and retention rules. The action uses the workflow's automatic token to edit comments.
 
 Build pull request code with the `pull_request` event. Keep privileged credentials out of the build and capture steps.

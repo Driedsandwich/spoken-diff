@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { captureSource, launchBrowser } from './browser/index.ts';
+import type { CaptureOptions } from './browser/index.ts';
 import { diff, renderAudioScript, renderJSON, renderMarkdown } from './core/index.ts';
 import { cleanText } from './core/transcript.ts';
 import type { PageReport } from './core/index.ts';
@@ -8,7 +9,10 @@ import { findSpeechProvider } from './audio.ts';
 import { openSite, pageURL } from './sources.ts';
 import type { Site } from './sources.ts';
 
-export async function comparePages(before: Site, after: Site, pages: string[]): Promise<PageReport[]> {
+export async function comparePages(
+  before: Site, after: Site, pages: string[],
+  captureOptions?: (page: string, side: 'before' | 'after') => CaptureOptions,
+): Promise<PageReport[]> {
   const left = await openSite(before);
   try {
     const right = await openSite(after);
@@ -17,8 +21,8 @@ export async function comparePages(before: Site, after: Site, pages: string[]): 
       try {
         const reports: PageReport[] = [];
         for (const page of pages) {
-          const first = await captureSource(browser, { url: pageURL(left.url, page) });
-          const second = await captureSource(browser, { url: pageURL(right.url, page) });
+          const first = await captureSource(browser, { url: pageURL(left.url, page) }, captureOptions?.(page, 'before'));
+          const second = await captureSource(browser, { url: pageURL(right.url, page) }, captureOptions?.(page, 'after'));
           reports.push({ page, before: first, after: second, changes: diff(first, second) });
         }
         return reports;

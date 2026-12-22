@@ -1,15 +1,12 @@
 import { cleanText } from './transcript.ts';
-import type { Announcement, Change, PageReport, Transcript } from './types.ts';
+import { compareFindings, groupFindings } from './group.ts';
+import type { Announcement, PageReport, Transcript } from './types.ts';
 
 /** Encode Markdown punctuation and break potential at-mentions and issue references. */
 export function escapeMarkdown(value: string): string {
   return cleanText(value).replace(/[@#]/gu, '$&\u200b').replace(/[!-/:-@[-`{-~]/gu,
     character => `&#${character.codePointAt(0)};`);
 }
-
-const lossKinds = new Set<Change['kind']>(['name lost', 'role changed', 'item vanished',
-  'now unreachable by keyboard', 'focus trap']);
-const severityRank = { high: 0, medium: 1, info: 2 };
 
 function tabNote(tab: Transcript['tab']): string {
   if (tab.status === 'limit') return 'Tab trace is incomplete.';
@@ -39,12 +36,9 @@ function transcriptLines(transcript: Transcript): string[] {
 
 /** Produce a compact, bounded GitHub-compatible comment. Full data stays in JSON. */
 export function renderMarkdown(reports: readonly PageReport[]): string {
-  const rows = reports.flatMap(report => report.changes.map(change => ({ page: report.page, change })));
-  rows.sort((a, b) => {
-    const rank = (change: Change) => lossKinds.has(change.kind) && change.severity !== 'info' ? 0 : 1;
-    return rank(a.change) - rank(b.change) || severityRank[a.change.severity] - severityRank[b.change.severity];
-  });
-  const high = rows.filter(row => row.change.severity === 'high').length;
+  const rows = reports.flatMap(report => groupFindings(report.changes).map(finding => ({ page: report.page, finding })));
+  rows.sort((a, b) => compareFindings(a.finding, b.finding));
+  const high = rows.filter(row => row.finding.severity === 'high').length;
   const pageCount = `${reports.length} ${reports.length === 1 ? 'page' : 'pages'}`;
   const summary = rows.length ? `${rows.length} ${rows.length === 1 ? 'change' : 'changes'} (${high} high severity)`
     : 'no changes detected';
@@ -61,8 +55,10 @@ export function renderMarkdown(reports: readonly PageReport[]): string {
     lines.push('| Severity | Change | Page | What changes |', '| --- | --- | --- | --- |');
     let budget = 16_000;
     let shown = 0;
-    for (const { page, change } of rows) {
-      const line = `| ${change.severity} | ${change.kind} | ${escapeMarkdown(shortened(page, 120))} | ${escapeMarkdown(shortened(change.sentence, 600))} |`;
+    for (const { page, finding } of rows) {
+      const kinds = [...new Set(finding.parts.map(part => part.kind))].join(', ');
+      const parts = finding.parts.map(part => escapeMarkdown(shortened(part.sentence, 600))).join('<br>');
+      const line = `| ${finding.severity} | ${kinds} | ${escapeMarkdown(shortened(page, 120))} | ${parts} |`;
       budget -= bytes(line);
       if (budget < 0) break;
       lines.push(line);
@@ -102,16 +98,22 @@ export function renderJSON(reports: readonly PageReport[]): string {
   return JSON.stringify({ schemaVersion: 1, pages: reports }, null, 2) + '\n';
 }
 
-/** Plain text for a local speech engine, including both reading and keyboard order. */
-export function renderAudioScript(transcript: Transcript): string {
-  const phrases = (entries: Announcement[]) => entries.map(entry => `${cleanText(entry.phrase)}.`);
+/** Script lines carry capture-local keys for timing when synthesized individually. */
+export function audioScriptLines(transcript: Transcript): { text: string; announcementKey?: string }[] {
+  const phrases = (entries: Announcement[], format = (entry: Announcement) => entry.phrase) =>
+    entries.map(entry => ({ text: `${cleanText(format(entry))}.`, announcementKey: entry.key }));
   const note = tabNote(transcript.tab);
   return [
-    'Reading order.', ...(transcript.reading.length ? phrases(transcript.reading) : ['No reading entries.']),
-    '', 'Tab order.', ...(transcript.tab.entries.length ? phrases(transcript.tab.entries) : ['No focus stops.']),
-    ...(note ? [note] : []),
+    { text: 'Reading order.' }, ...(transcript.reading.length ? phrases(transcript.reading) : [{ text: 'No reading entries.' }]),
+    { text: '' }, { text: 'Tab order.' }, ...(transcript.tab.entries.length ? phrases(transcript.tab.entries) : [{ text: 'No focus stops.' }]),
+    ...(note ? [{ text: note }] : []),
     ...(transcript.tab.unreachable.length ?
-      ['', 'Click targets skipped by Tab.', ...transcript.tab.unreachable.map(entry => `${cleanText(clickTarget(entry))}.`)] : []),
-    '',
-  ].join('\n');
+      [{ text: '' }, { text: 'Click targets skipped by Tab.' }, ...phrases(transcript.tab.unreachable, clickTarget)] : []),
+    { text: '' },
+  ];
+}
+
+/** Plain text for a local speech engine, including both reading and keyboard order. */
+export function renderAudioScript(transcript: Transcript): string {
+  return audioScriptLines(transcript).map(line => line.text).join('\n');
 }

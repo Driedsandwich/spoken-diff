@@ -1,4 +1,3 @@
-import { chromium } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import type { Transcript } from '../core/types.ts';
 import { capturePage } from './capture.ts';
@@ -7,7 +6,8 @@ import type { CaptureOptions } from './capture.ts';
 export type { CaptureOptions } from './capture.ts';
 
 /** Launch Chromium for CLI capture. Browser processes receive only runtime essentials. */
-export function launchBrowser(): Promise<Browser> {
+export async function launchBrowser(): Promise<Browser> {
+  const { chromium } = await import('playwright');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     /^(PATH|LANG|LC_.*|HOME|USERPROFILE|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|TZ|LD_LIBRARY_PATH)$/i.test(key)
   ));

@@ -183,6 +183,7 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
       role: exposed ? node.role : 'unannounced',
       name: exposed ? cleanText(node.name) : '',
       states: exposed ? node.states ?? {} : {}, context: exposed ? context : {},
+      ...(node.rectangle && { rectangle: node.rectangle }),
       ...(exposed && node.hint && { hint: cleanText(node.hint) }),
       ...(exposed && node.level !== undefined && { level: node.level }),
     };

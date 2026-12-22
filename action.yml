@@ -28,7 +28,7 @@ runs:
       shell: bash
       run: |
         cd "$GITHUB_ACTION_PATH"
-        npm ci --omit=dev --ignore-scripts --no-audit
+        npm ci --include=dev --ignore-scripts --no-audit
         npx playwright install --with-deps --only-shell chromium
     - name: Install optional offline speech engine
       if: runner.os == 'Linux'

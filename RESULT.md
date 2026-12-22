@@ -1,37 +1,29 @@
 # Verification results
 
-Node 22.24.0 and Vitest 4.1.12 were used. Chromium Headless Shell 161.0.8219.4 started successfully. Build folders, browser downloads, dependency installs, and generated test reports used the verification environment. The deliverable includes only source, tests, documentation, and sample assets.
+Verification used Node 22.24.0, Vitest 4.1.12, Vite 8.4.5, Chromium Headless Shell 161.0.8219.4, eSpeak NG 1.52.0, and FFmpeg with LAME encoding.
 
-## Commands and results
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Strict TypeScript check | 1 | 0 | 0 |
+| Existing tests | 26 | 0 | 0 |
+| New controller and report preparation tests | 24 | 0 | 0 |
+| Vite production build | 1 | 0 | 0 |
+| Playwright smoke test against the production build | 1 | 0 | 0 |
+| CLI regression comparison, visual-only comparison, and transcript checks | 3 | 0 | 0 |
+| Action capture with grouped comment and audio output | 1 | 0 | 0 |
+| Dependency audit | 1 | 0 | 0 |
 
-The commands below ran with Node 22 selected and an isolated Playwright cache. `HEAR_VERIFY_DEPS`, `HEAR_SMOKE_REPORT`, and `HEAR_SMOKE_JSON` refer to temporary verification locations. For the audio smoke test, eSpeak NG 1.52.0 and its system libraries were available on the process environment.
+The full test command passed all 50 tests in 6 files. The built-page smoke test passed in a separate run. The dependency audit reported zero known vulnerabilities.
 
-| Command | Result |
-| --- | --- |
-| `node --version` | Passed. Printed `v22.24.0`. |
-| `npm --prefix "$HEAR_VERIFY_DEPS" ci --ignore-scripts` | Passed. The final lockfile installed 49 packages for development on this platform. |
-| `npx playwright install --only-shell chromium` | Passed. The Chromium Headless Shell and Playwright media helper installed. |
-| `npm run typecheck` | Passed. Exit 0 and zero TypeScript errors. |
-| `npm test` | Passed. 5 test files passed, 0 failed. 26 tests passed, 0 failed, 0 skipped. |
-| `npm audit --audit` | Passed. The registry reported zero known dependency vulnerabilities. |
-| `cmp sample/before/screenshot.png sample/after/screenshot.png` | Passed. Files are identical. A pixel comparison also found 0 differences among 504,000 pixels. |
-| `npm ci --omit=dev --ignore-scripts --no-audit` | Passed in a clean runtime-only staging copy. Installed 2 JavaScript packages on this platform. |
-| `node src/action.ts capture` | Passed in that copy with the regression folders, page `/`, and eSpeak NG configured. The Action reported audio status `ready`. |
+## Observed results
 
-The CLI smoke checks used these commands.
+- The default example showed 7 grouped findings, 4 high severity, from 11 raw findings. The raw comparison had 8 high-severity changes. The Action comment showed the same 7 groups and included the individual parts. The visual-only example produced an empty diff.
+- The original command formats and version 1 JSON were exercised. The CLI regression comparison produced both WAVs, the visual-only comparison reported zero changes, and the transcript command returned 17 reading entries and 4 Tab stops. The Action run generated its JSON, Markdown, transcripts, and both WAVs.
+- The build generated two 1280 × 720 screenshots and 126,945-byte and 144,225-byte MP3s for the shop report. The captures were visually identical. The clips had 21 before and 23 after announcement cues, in addition to spoken section headings. Both clips played and produced timed speech updates in the smoke test.
+- The smoke test served the production build under a nested static path. It disabled network access at load, then exercised the bundled result, both screenshots, raw and grouped findings, announcement rectangles, audio and Stop, example switching, file selection, and report drop. It saw zero HTTP requests after load, zero browser errors, and report markup displayed as literal text.
+- The built application script was about 519 kB before transport compression and 320 kB with gzip. Vite printed its size advisory for the single script containing the offline examples and worker. The build completed successfully.
+- The first strict type check found one test fixture typing error, and the first smoke run timed out on an incorrect expected high-severity group count. Both checks passed after the fixture and expectation were corrected.
 
-```sh
-node src/cli.ts compare --before-folder sample/before --after-folder sample/after --output "$HEAR_SMOKE_REPORT" --audio --json > "$HEAR_SMOKE_JSON"
-node src/cli.ts compare --before-folder sample/visual-before --after-folder sample/visual-after --json
-node src/cli.ts transcript --folder sample/before --page / --json
-```
+## Verification remaining
 
-- The regression pair returned 11 changes, 8 high severity. It lost the image description and the quantity label, changed the product heading from level 2 to 4, and lost both button roles and Tab stops. Both generated WAVs were readable and contained 1,336,805 and 1,524,170 audio frames.
-- The visual-only pair returned an empty changes array. The single-page command produced 17 reading entries and 4 Tab stops.
-- The test suite included real Chromium captures, negative controls, and a brute-force check across all 120 orderings of five entries. The brute-force test independently tries every subset to find the minimum possible number of moves.
-- Composite metadata parsed as YAML. Local automated tests covered creating and updating the sticky comment, handling paginated results, and preserving the job summary and artifact link after a simulated HTTP 403.
-- Earlier checks exposed a browser context closing before capture, two type declaration errors in the first Vitest version, and an initial test run with 22 passes and 2 failures. The final engine awaits browser capture, the lockfile uses the patched Vitest release, and the state fallback and generic click-target fixture now pass. The first eSpeak smoke setup was missing a system library. Adding it to the temporary verification environment enabled both WAV renders.
-
-## Unverified
-
-No browser tests were skipped. macOS `say` was unavailable on this platform. GitHub-hosted execution, live comment writes, and live artifact upload were not exercised. The Action's report generation and permission fallback were verified locally.
+The browser smoke test ran in Chromium. Firefox, WebKit, macOS speech synthesis, hosted CI execution, live comment publishing, and live artifact upload were outside this verification run. The existing integration tests exercised simulated comment publishing and permission fallback.

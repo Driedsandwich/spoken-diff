@@ -21,7 +21,7 @@ function indexBy(entries: Announcement[], matched: ReadonlySet<number>, key: Key
   return index;
 }
 
-function align(before: Announcement[], after: Announcement[]): Pair[] {
+export function align(before: Announcement[], after: Announcement[]): Pair[] {
   const pairs: Pair[] = [];
   const usedBefore = new Set<number>();
   const usedAfter = new Set<number>();

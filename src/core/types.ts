@@ -31,6 +31,14 @@ export interface ReadingContext {
   };
 }
 
+/** Visible bounds in CSS pixels relative to a captured viewport screenshot. */
+export interface ScreenshotRectangle {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** One spoken entry. Keys are unique within a capture, never across captures. */
 export interface Announcement {
   key: string;
@@ -41,6 +49,7 @@ export interface Announcement {
   level?: number;
   context: ReadingContext;
   phrase: string;
+  rectangle?: ScreenshotRectangle;
   /** Visible text used to identify a click target in diagnostics. */
   hint?: string;
 }
@@ -78,6 +87,7 @@ export interface SnapshotNode {
   hint?: string;
   radioGroup?: string;
   keyboardOnly?: boolean;
+  rectangle?: ScreenshotRectangle;
 }
 
 /** Ordered input to the pure transcript builder. A null cycle marks blocked initial focus. */

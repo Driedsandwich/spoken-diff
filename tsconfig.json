@@ -13,7 +13,7 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "smoke", "scripts", "vite.config.ts", "vitest*.config.ts"]
 }

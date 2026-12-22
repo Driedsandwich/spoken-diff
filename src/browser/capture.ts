@@ -1,6 +1,6 @@
 import type { CDPSession, Page } from 'playwright';
 import { buildTranscript } from '../core/transcript.ts';
-import type { Identity, Snapshot, SnapshotNode, States, Transcript } from '../core/types.ts';
+import type { Identity, ScreenshotRectangle, Snapshot, SnapshotNode, States, Transcript } from '../core/types.ts';
 
 interface AXNode {
   nodeId: string;
@@ -28,6 +28,7 @@ interface ElementInfo {
   attributes: Map<string, string>;
   hidden: boolean;
   scope: string;
+  nodeType: number;
 }
 
 const clickRoles = new Set([
@@ -41,6 +42,8 @@ const booleanStates = ['expanded', 'disabled', 'required'] as const;
 /** Optional upper bound for real Tab key presses. */
 export interface CaptureOptions {
   maxTabs?: number;
+  /** Enable viewport rectangles and capture a matching screenshot before the Tab probe. */
+  onReadingSnapshot?: (page: Page) => Promise<void>;
 }
 
 function domIndex(root: DOMNode): Map<number, ElementInfo> {
@@ -53,7 +56,7 @@ function domIndex(root: DOMNode): Map<number, ElementInfo> {
     const hiddenHere = hidden || attributes.get('aria-hidden')?.trim().toLowerCase() === 'true';
     byId.set(node.backendNodeId, {
       identity: { path, ...(id && { id: scope ? `${scope}:${id}` : id }) },
-      tag: node.localName, attributes, hidden: hiddenHere, scope,
+      tag: node.localName, attributes, hidden: hiddenHere, scope, nodeType: node.nodeType,
     });
 
     let element = 0;
@@ -159,7 +162,24 @@ function measureCandidates(this: Document, ...elements: Element[]) {
   });
 }
 
-async function capture(page: Page, session: CDPSession, maxTabs: number): Promise<Snapshot> {
+async function visibleRectangle(
+  session: CDPSession, backendNodeId: number, viewport: { clientWidth: number; clientHeight: number },
+): Promise<ScreenshotRectangle | undefined> {
+  const box = await session.send('DOM.getBoxModel', { backendNodeId }).catch(() => undefined);
+  if (!box) return undefined;
+  const xs = box.model.border.filter((_, index) => index % 2 === 0);
+  const ys = box.model.border.filter((_, index) => index % 2 === 1);
+  const x = Math.max(0, Math.min(...xs));
+  const y = Math.max(0, Math.min(...ys));
+  const width = Math.min(viewport.clientWidth, Math.max(...xs)) - x;
+  const height = Math.min(viewport.clientHeight, Math.max(...ys)) - y;
+  if (width > 0 && height > 0) return { x, y, width, height };
+  return undefined;
+}
+
+async function capture(
+  page: Page, session: CDPSession, maxTabs: number, onReadingSnapshot: CaptureOptions['onReadingSnapshot'],
+): Promise<Snapshot> {
   await session.send('Accessibility.enable');
   const { frameTree } = await session.send('Page.getFrameTree');
   const { executionContextId } = await session.send('Page.createIsolatedWorld', {
@@ -260,6 +280,19 @@ async function capture(page: Page, session: CDPSession, maxTabs: number): Promis
       return { key: node.key, frame: dom.localName === 'iframe' || dom.localName === 'frame' };
     }
 
+    if (onReadingSnapshot) {
+      const { cssVisualViewport } = await session.send('Page.getLayoutMetrics');
+      const positioned = [...byBackend].filter(([id, node]) =>
+        elements.get(id)?.nodeType === 1 && !node.hidden && (!node.ignored || node.clickable));
+      for (let offset = 0; offset < positioned.length; offset += 64) {
+        await Promise.all(positioned.slice(offset, offset + 64).map(async ([id, node]) => {
+          const rectangle = await visibleRectangle(session, id, cssVisualViewport);
+          if (rectangle) node.rectangle = rectangle;
+        }));
+      }
+      await onReadingSnapshot(page);
+    }
+
     return { nodes, tab: await probeTab(page, activeElement, maxTabs, expectedStop) };
   } finally {
     await session.send('Runtime.releaseObjectGroup', { objectGroup }).catch(() => undefined);
@@ -317,7 +350,7 @@ export async function capturePage(page: Page, options: CaptureOptions = {}): Pro
   if (!Number.isSafeInteger(maxTabs) || maxTabs < 1) throw new RangeError('maxTabs must be a positive integer.');
   const session = await page.context().newCDPSession(page);
   try {
-    return buildTranscript(await capture(page, session, maxTabs));
+    return buildTranscript(await capture(page, session, maxTabs, options.onReadingSnapshot));
   } finally {
     await session.detach().catch(() => undefined);
   }
