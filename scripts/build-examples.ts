@@ -72,23 +72,29 @@ async function main(): Promise<void> {
   await mkdir(output, { recursive: true });
   const staging = await mkdtemp(join(output, '.build-'));
   try {
+    // Frame the collection heading and product area where the changes occur.
+    const clip = { x: 224, y: 80, width: 832, height: 320 };
     const screenshots = new Map<Side, string>();
     const [shop] = await comparePages({ folder: 'sample/before' }, { folder: 'sample/after' }, ['/'],
       (_, side) => ({
         onReadingSnapshot: async page => {
-          const png = await page.screenshot({ scale: 'css' });
+          const png = await page.screenshot({ scale: 'css', clip });
           screenshots.set(side, png.toString('base64'));
         },
       }));
     if (!shop || !shop.changes.length) throw new Error('The shop comparison did not produce findings.');
     const asset = async (side: Side) => ({
-      screenshot: { png: screenshots.get(side)! },
+      screenshot: { png: screenshots.get(side)!, origin: { x: clip.x, y: clip.y } },
       audio: await buildClip(shop, side, staging),
     });
     const [before, after] = await Promise.all([asset('before'), asset('after')]);
+    const screenshotsMatch = before.screenshot.png === after.screenshot.png;
     const visual = await comparePages({ folder: 'sample/visual-before' }, { folder: 'sample/visual-after' }, ['/']);
     await Promise.all([
-      writeFile(join(output, 'shop.json'), JSON.stringify({ schemaVersion: 1, pages: [{ ...shop, media: { before, after } }] })),
+      writeFile(join(output, 'shop.json'), JSON.stringify({
+        schemaVersion: 1,
+        pages: [{ ...shop, media: { before, after }, ...(screenshotsMatch && { screenshotsMatch }) }],
+      })),
       writeFile(join(output, 'visual.json'), JSON.stringify({ schemaVersion: 1, pages: visual })),
     ]);
   } finally {

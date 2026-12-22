@@ -20,7 +20,8 @@ it('opens the built viewer under a subfolder and works without requests after lo
     }
     try {
       const content = await readFile(filename);
-      response.writeHead(200, { 'content-type': filename.endsWith('.js') ? 'text/javascript' : 'text/html' }).end(content);
+      const type = filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html';
+      response.writeHead(200, { 'content-type': type }).end(content);
     } catch {
       response.writeHead(404).end();
     }
@@ -35,6 +36,7 @@ it('opens the built viewer under a subfolder and works without requests after lo
     if (!address || typeof address === 'string') throw new Error('Smoke-test server did not start.');
     const context = await browser.newContext();
     const page = await context.newPage();
+    await page.setViewportSize({ width: 1280, height: 720 });
     page.setDefaultTimeout(5_000);
     const network: string[] = [];
     const errors: string[] = [];
@@ -52,11 +54,14 @@ it('opens the built viewer under a subfolder and works without requests after lo
     expect(response?.ok()).toBe(true);
     const startupRequests = requests.length;
     await context.setOffline(true);
-    await page.getByText('5 grouped findings, 4 high severity, from 7 raw findings.').waitFor();
+    await page.locator('#status').filter({ hasText: '5 grouped findings, 4 high severity, from 7 raw findings.' }).waitFor();
+    await page.getByText('Same screenshots. Different speech.', { exact: true }).waitFor();
     const screenshots = page.getByRole('img', { name: /Screenshot of the (before|after) page/u });
     await expect.poll(() => screenshots.evaluateAll(images =>
       images.every(image => image instanceof HTMLImageElement && image.naturalWidth > 0) ? images.length : 0)).toBe(2);
-    await page.getByText('role changed — “Add to cart”', { exact: false }).waitFor();
+    await page.getByText('Report details', { exact: true }).click();
+    await page.getByText('Grouped findings (5)', { exact: true }).click();
+    await page.getByText('role changed. “Add to cart”', { exact: false }).waitFor();
     await page.getByText('Raw findings (7)', { exact: true }).click();
     await page.locator('pre').filter({ hasText: '"kind": "now unreachable by keyboard"' }).first().waitFor();
     await page.getByText('Reading order', { exact: true }).click();
@@ -64,6 +69,51 @@ it('opens the built viewer under a subfolder and works without requests after lo
     await page.getByText(/Screenshot rectangle in CSS pixels:/u).first().waitFor();
     await page.getByText('Text transcript (before)', { exact: true }).click();
     await page.locator('pre:visible').filter({ hasText: 'button, Add to cart' }).first().waitFor();
+    await page.getByText('Report details', { exact: true }).click();
+
+    const changes = page.getByRole('region', { name: 'Changes', exact: true });
+    expect((await changes.boundingBox())?.height).toBeGreaterThan(0);
+    expect(await changes.evaluate(element => element.getBoundingClientRect().bottom + window.scrollY)).toBeLessThanOrEqual(720);
+    const add = changes.getByRole('button', { name: 'Add to cart Button role differs' });
+    const quantity = changes.getByRole('button', { name: 'Quantity Name differs' });
+    const outlines = page.locator('.capture-outline:visible');
+    const outlineBoxes = () => outlines.evaluateAll(boxes => boxes.map(box => {
+      const { x, y, width, height } = box.getBoundingClientRect();
+      return { x, y: y + window.scrollY, width, height };
+    }));
+    expect(await add.getAttribute('aria-pressed')).toBe('true');
+    expect(await outlines.count()).toBe(2);
+    const addBoxes = await outlineBoxes();
+    await quantity.focus();
+    await quantity.press('Space');
+    expect(await quantity.getAttribute('aria-pressed')).toBe('true');
+    expect(await add.getAttribute('aria-pressed')).toBe('false');
+    await page.locator('del').filter({ hasText: /^Quantity,$/u }).waitFor();
+    expect(await outlines.count()).toBe(2);
+    expect(await outlineBoxes()).not.toEqual(addBoxes);
+    await add.press('Enter');
+
+    const playChange = page.getByRole('button', { name: 'Play the change' });
+    const playing = page.locator('.is-playing h4');
+    await playChange.focus();
+    await playChange.press('Enter');
+    await playing.filter({ hasText: /^Before$/u }).waitFor();
+    await page.locator('#playback').filter({ hasText: 'Playing before: button, Add to cart, in main landmark.' }).waitFor();
+    await playing.filter({ hasText: /^After$/u }).waitFor();
+    await page.locator('#playback').filter({ hasText: 'Playing after: generic element, in main landmark.' }).waitFor();
+    expect(await outlineBoxes()).toEqual(addBoxes);
+    await page.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
+    expect(await playChange.evaluate(button => button === document.activeElement)).toBe(true);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    const [beforeImage, afterImage] = await screenshots.evaluateAll(images => images.map(image => image.getBoundingClientRect().toJSON()));
+    expect(beforeImage?.left).toBe(afterImage?.left);
+    expect(afterImage?.top).toBeGreaterThan(beforeImage?.bottom ?? 0);
+    expect(await playChange.evaluate(button => getComputedStyle(button).outlineStyle)).toBe('solid');
+    await page.emulateMedia({ forcedColors: 'none' });
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     const before = page.getByRole('button', { name: 'Play before' });
     await before.focus();
@@ -74,10 +124,14 @@ it('opens the built viewer under a subfolder and works without requests after lo
     await page.getByRole('button', { name: 'Play after' }).click();
     await page.getByText(/^Playing after: /u).waitFor({ timeout: 8_000 });
 
+    const inputOptions = page.getByText('Open report', { exact: true });
+    await inputOptions.click();
     const visual = page.getByRole('button', { name: 'Visual-only shop change' });
     await visual.focus();
     await visual.press('Space');
-    await page.getByText('No findings in the captured data. See page notes.', { exact: true }).waitFor();
+    await page.locator('#status').filter({ hasText: 'No findings in the captured data. See page notes.' }).waitFor();
+    expect(await page.locator('#visual-result').isVisible()).toBe(false);
+    expect(await playChange.isDisabled()).toBe(true);
     for (const side of ['Before', 'After']) {
       await page.getByText(`${side} · Live announcements were not monitored. The transcript includes initial reading content.`, {
         exact: true,
@@ -86,6 +140,7 @@ it('opens the built viewer under a subfolder and works without requests after lo
     expect(await page.getByRole('button', { name: 'Play before' }).isDisabled()).toBe(true);
 
     const input = page.getByLabel('Report file', { exact: true });
+    await inputOptions.click();
     await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
     await page.getByText('This file is not valid JSON.', { exact: false }).waitFor();
 
@@ -101,7 +156,7 @@ it('opens the built viewer under a subfolder and works without requests after lo
       document.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, cancelable: true }));
     }, json);
     await page.getByRole('heading', { name: 'dropped.json' }).waitFor();
-    await page.getByText('No findings in this report.', { exact: true }).waitFor();
+    await page.locator('#status').filter({ hasText: 'No findings in this report.' }).waitFor();
     await page.getByLabel('Report page', { exact: true }).selectOption('1');
     await page.getByRole('heading', { name: literal, exact: true }).waitFor();
     expect(await page.locator('[data-report-markup]').count()).toBe(0);
@@ -115,19 +170,22 @@ it('opens the built viewer under a subfolder and works without requests after lo
         count: 2, addresses: ['/blocked.js', '/missing.js'], crossOriginScript: true,
       } }, changes: [] },
     ]);
+    await inputOptions.click();
     await input.setInputFiles({ name: 'partial.json', mimeType: 'application/json', buffer: Buffer.from(partial) });
-    await page.getByText('No findings in the captured data. See page notes.', { exact: true }).waitFor();
+    await page.locator('#status').filter({ hasText: 'No findings in the captured data. See page notes.' }).waitFor();
     await page.getByText('Comparison unavailable for this page.', { exact: true }).waitFor();
     await page.getByText('/pricing does not exist in before (HTTP 404).', { exact: true }).waitFor();
     await page.getByText('Page capture took 125 ms.', { exact: true }).waitFor();
     await page.getByLabel('Report page', { exact: true }).selectOption('1');
     const resourceNote = /2 blocked or failed requests.*\/blocked\.js.*\/missing\.js.*can hide a change/u;
     await page.locator('p').filter({ hasText: resourceNote }).waitFor();
+    await page.getByText('Report details', { exact: true }).click();
     await page.getByText('Text transcript (after)', { exact: true }).click();
     await page.locator('pre:visible').filter({ hasText: resourceNote }).waitFor();
 
+    await inputOptions.click();
     await page.getByRole('button', { name: 'Shop refactor', exact: true }).click();
-    await page.getByText('5 grouped findings, 4 high severity, from 7 raw findings.').waitFor();
+    await page.locator('#status').filter({ hasText: '5 grouped findings, 4 high severity, from 7 raw findings.' }).waitFor();
     expect(requests).toHaveLength(startupRequests);
     expect(network).toEqual([]);
     expect(errors).toEqual([]);

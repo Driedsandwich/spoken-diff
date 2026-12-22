@@ -107,8 +107,10 @@ function audio(value: unknown): value is AudioClip {
       && value.cues.every((entry, index, cues) => index === 0 || entry.start >= cues[index - 1]!.end)));
 }
 
-function screenshot(value: unknown): value is { png: string } {
-  return record(value) && base64(value.png) && value.png.startsWith('iVBORw0KGgo');
+function screenshot(value: unknown): value is NonNullable<SideMedia['screenshot']> {
+  return record(value) && base64(value.png) && value.png.startsWith('iVBORw0KGgo')
+    && (value.origin === undefined
+      || (record(value.origin) && nonNegative(value.origin.x) && nonNegative(value.origin.y)));
 }
 
 function sideMedia(value: unknown): value is SideMedia {
@@ -119,7 +121,7 @@ function media(value: unknown): value is PageMedia {
   return record(value) && optional(value.before, sideMedia) && optional(value.after, sideMedia);
 }
 
-type InputPage = PageReport & { media?: PageMedia };
+type InputPage = PageReport & { media?: PageMedia; screenshotsMatch?: true };
 
 function issue(value: unknown): value is PageIssue {
   return record(value) && (value.side === 'before' || value.side === 'after') && string(value.reason);
@@ -128,6 +130,7 @@ function issue(value: unknown): value is PageIssue {
 function page(value: unknown): value is InputPage {
   return record(value) && string(value.page) && transcript(value.before) && transcript(value.after)
     && array(value.changes, change) && optional(value.media, media) && validWarnings(value.warnings, comparisonWarnings)
+    && (value.screenshotsMatch === undefined || value.screenshotsMatch === true)
     && optional(value.durationMs, nonNegative)
     && (value.status === undefined || value.status === 'added' || value.status === 'removed' || value.status === 'failed')
     && (value.issues === undefined || array(value.issues, issue));

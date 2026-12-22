@@ -24,7 +24,7 @@ export interface AudioClip {
 }
 
 export interface SideMedia {
-  screenshot?: { png: string };
+  screenshot?: { png: string; origin?: { x: number; y: number } };
   audio?: AudioClip;
 }
 
@@ -39,6 +39,7 @@ export interface AnnouncementComparison {
 
 export interface PageView {
   report: PageReport;
+  screenshotsMatch: boolean;
   findings: Finding[];
   announcements: {
     reading: AnnouncementComparison[];
@@ -81,7 +82,7 @@ export type WorkerIssue =
 
 export type Playback =
   | { kind: 'stopped' }
-  | { kind: 'starting' | 'playing'; side: Side; timed: boolean; cue?: Cue }
+  | { kind: 'starting' | 'playing'; side: Side; timed: boolean; cue?: Cue; scope?: 'change' }
   | { kind: 'error'; side: Side; message: string };
 
 export type AppState =
@@ -106,7 +107,11 @@ export type Action =
   | { type: 'select-page'; index: number }
   | { type: 'attach-audio'; side: Side; file: File }
   | { type: 'play'; side: Side }
+  | { type: 'play-change'; lines: ChangeLines }
   | { type: 'stop' };
+
+/** A null line represents a side that has no announcement for this change. */
+export type ChangeLines = Record<Side, { key: string; phrase: string } | null>;
 
 export type LoadInput = { kind: 'file'; file: Blob } | { kind: 'example'; id: ExampleId };
 

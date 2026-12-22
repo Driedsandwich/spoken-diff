@@ -1,5 +1,6 @@
 import { examples, problemMessages } from './types.ts';
-import type { Action, AppState, AudioClip, Cue, LoadInput, Side, WorkerIssue, WorkerMessage } from './types.ts';
+import type { Action, AppState, AudioClip, ChangeLines, Cue, LoadInput, PageView, Side, WorkerIssue, WorkerMessage } from './types.ts';
+import { cleanText } from '../core/transcript.ts';
 
 export type ReportWorker = Pick<Worker, 'onmessage' | 'onmessageerror' | 'onerror' | 'postMessage' | 'terminate'>;
 export type AudioSource = { kind: 'bundled'; clip: AudioClip } | { kind: 'local'; file: File; mime: string };
@@ -9,7 +10,23 @@ export interface AudioEvents {
   ended(): void;
   error(): void;
 }
-export type StartAudio = (source: AudioSource, events: AudioEvents) => () => void;
+export type StartAudio = (source: AudioSource, events: AudioEvents, segment?: Cue) => () => void;
+
+export function changeSegments(page: PageView, lines: ChangeLines) {
+  const segments: { side: Side; source: Extract<AudioSource, { kind: 'bundled' }>; cue: Cue }[] = [];
+  for (const side of ['before', 'after'] as const) {
+    const line = lines[side];
+    if (!line) continue;
+    const clip = page.media[side]?.audio;
+    const phrase = cleanText(line.phrase);
+    const cue = clip?.cues?.find(entry => entry.announcementKey === line.key
+      && (entry.text === phrase || entry.text === `${phrase}.`));
+    // An untimed track can still be played using the full-page controls.
+    if (!clip || !cue) return [];
+    segments.push({ side, source: { kind: 'bundled', clip }, cue });
+  }
+  return segments;
+}
 
 type Listener = (state: AppState) => void;
 type OpenReport = Extract<AppState, { result: unknown }>;
@@ -104,13 +121,29 @@ export function createController(createWorker: () => ReportWorker, startAudio: S
   function play(reportState: OpenReport, side: Side): void {
     const clip = reportState.result.pages[reportState.pageIndex]?.media[side]?.audio;
     const source = localAudio[side] ?? (clip && { kind: 'bundled' as const, clip });
-    if (!source) return;
+    if (source) playClip(reportState, side, source);
+  }
+
+  function playChange(reportState: OpenReport, lines: ChangeLines): void {
+    const segments = changeSegments(reportState.result.pages[reportState.pageIndex]!, lines);
+    function next(report: OpenReport): void {
+      const segment = segments.shift();
+      if (segment) playClip(report, segment.side, segment.source, segment.cue, next);
+      else publish({ ...report, playback: { kind: 'stopped' } });
+    }
+    if (segments.length) next(reportState);
+  }
+
+  function playClip(
+    reportState: OpenReport, side: Side, source: AudioSource, segment?: Cue, next?: (report: OpenReport) => void,
+  ): void {
     const cues = source.kind === 'bundled' ? source.clip.cues : undefined;
     const timed = Boolean(cues?.length);
+    const scope = segment ? { scope: 'change' as const } : {};
     stopAudio();
     const current: NonNullable<typeof player> = {};
     player = current;
-    publish({ ...reportState, playback: { kind: 'starting', side, timed } });
+    publish({ ...reportState, playback: { kind: 'starting', side, timed, ...scope } });
     if (player !== current) return;
 
     function update(playback: OpenReport['playback']): void {
@@ -126,15 +159,21 @@ export function createController(createWorker: () => ReportWorker, startAudio: S
     const failed = () => finish({ kind: 'error', side, message: problemMessages.playback });
     try {
       const stop = startAudio(source, {
-        playing: () => update({ kind: 'playing', side, timed }),
+        playing: () => update({ kind: 'playing', side, timed, ...scope, ...(segment && { cue: segment }) }),
         time: seconds => {
           if (!isOpen(state) || state.playback.kind !== 'playing' || !cues) return;
           const cue = cueAt(cues, seconds);
           if (cue !== state.playback.cue) update({ kind: 'playing', side, timed, ...(cue && { cue }) });
         },
-        ended: () => finish({ kind: 'stopped' }),
+        ended: () => {
+          if (!next) finish({ kind: 'stopped' });
+          else if (player === current && isOpen(state)) {
+            stopAudio();
+            next(state);
+          }
+        },
         error: failed,
-      });
+      }, segment);
       if (player === current) current.stop = stop;
       else stop();
     } catch {
@@ -178,6 +217,9 @@ export function createController(createWorker: () => ReportWorker, startAudio: S
         break;
       case 'play':
         if (isOpen(state)) play(state, action.side);
+        break;
+      case 'play-change':
+        if (isOpen(state)) playChange(state, action.lines);
         break;
       case 'stop':
         stopAudio();

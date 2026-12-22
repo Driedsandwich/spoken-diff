@@ -1,46 +1,29 @@
-# Verification results
+# Spoken Diff result
 
-All 13 reported faults reproduced. Before changing the implementation, `npm test -- test/revision.test.ts` ran 14 regression tests and recorded 14 failures. Item 4 has separate list and table tests. The custom installation-token test in `test/sticky.test.ts` also failed before its ownership lookup was added.
+The first example computes **5 grouped changes** from **7 raw findings**, with **4 high-severity groups**. Its two captured views match. The complete comparison and change strip fit in the 1280 × 720 recording frame.
 
-| Item | Original failure | Verified result |
-| --- | --- | --- |
-| 1 | Adding Name shifted Email and Phone IDs and produced six findings. | The insertion produces one new field finding for Name. A stable Email rename produces one name change. |
-| 2 | A roving Tab stop left members in the skipped-target list. | The widget's observed Tab stop counts for its members. The all-minus-one case still reports three keyboard losses. Native select options stay out of skipped targets, and the report states that arrow keys were not tested. |
-| 3 | A removed button produced one medium reading loss. | One high finding names both reading order and Tab order. |
-| 4 | List insertion and table-row insertion produced context changes on shifted entries. | The ten-item list reports one size change and one new item. Existing table rows keep their context after insertion, even with repeated cell values. Actual list-item and row moves are reported. |
-| 5 | A spanning cell put Tel values under Mail. | The values following a colspan and a rowspan use column 3 and the Tel header. |
-| 6 | Speech included default editable, optional, and unselected states. | Speech omits those defaults and announces true read-only. The read-only and required transitions remain visible in findings. |
-| 7 | The first missing page ended the run with exit 1 and no report. | One-sided 404 and 410 responses become page additions and removals. A failed page records both affected sides in the fixture and returns exit 3 after reporting the successful page. The worker opens the same JSON. |
-| 8 | A same-origin redirect failed with HTTP 502. | Same-origin document and script redirects load. The redirect limit and the blocked cross-origin destination are reported, and the other origin receives zero requests. |
-| 9 | The page at `/docs` missed its relative script. | The directory index loads as `/docs/` and the script draws its button. |
-| 10 | Resource diagnostics omitted the failing addresses and the plain headline led with zero changed pages. | Six blocked or failed requests are counted, five addresses are shown with queries removed, and the warning explains that a blocked cross-origin script can hide a change. The CLI and browser viewer qualify incomplete results. |
-| 11 | Buttons drawn after 600 ms produced no diff or warning. | The delayed buttons are captured. A continuously changing fixture reaches the settling limit and gets a warning. Capture time is reported in milliseconds. |
-| 12 | Old clips remained beside the new text report. | Reusing the directory without audio removes the reserved clips and keeps an unrelated WAV and directory. A separate CLI run synthesized two real WAVs and verified their removal on the next run. |
-| 13 | The sticky comment lookup selected the workflow bot's marker under a different credential. | Publication updates the marked comment by the authenticated identity. Tests cover the workflow token, a custom user, and an installation token using the comment ownership check. |
+## What plays
 
-## Final checks
+The example bundles a whole-page audio track for each side. Each track already records the start and end of individual announcements. **Play the change** matches the selected announcement to its cue, plays that range, then moves to the other side. Sides without an announcement are silent. The full-page controls also play untimed attachments. A report needs a matching timed cue for every spoken side to enable line playback.
 
-| Command | Passed | Failed | Skipped |
-| --- | ---: | ---: | ---: |
-| `npm run typecheck` | 1 | 0 | 0 |
-| `npm test` | 95 | 0 | 0 |
-| `npm run build` | 1 | 0 | 0 |
-| `npm run test:smoke` | 1 | 0 | 0 |
+The example preparation step captures the collection and product area at the same bounds on both sides. It records a match when the two PNGs are identical. The viewer checks for that result before making a claim about the pictures. It uses the capture origin and reported rectangles to outline the selected element.
 
-The focused rerun of `test/revision.test.ts` and `test/sticky.test.ts` passed all 19 tests, including the 15 new cases.
+## Screenshot review
 
-Verification used Node 22.24.0, Vitest 4.1.12, Chromium Headless Shell 161.0.8219.4, Vite 8.4.5, eSpeak NG 1.52.0, and FFmpeg with LAME encoding. Vite reported its advisory about the bundled viewer script size.
+- The first desktop capture pushed the change strip below the recording frame. I tightened the result and player spacing and framed the screenshots around the compared content.
+- On mobile, Stop occupied an extra row and the report disclosure wrapped beside the title. I moved Stop next to the main player and shortened the disclosure label.
+- The first compact strip cut off the photo description. The final strip allows a second line and fits entirely in the desktop frame.
+- I retook and inspected the desktop viewport, full desktop page, and 390 px page. The interaction image captures live playback of the after cue for Add to cart, whose reported role changed from button to generic element.
 
-In two CLI runs the shop page took 2,830 ms and 2,645 ms, including the two captures per side. Audio synthesis ran separately. A local Action run with one missing page and one available page wrote the report, both scripts, and both WAVs. The publish command wrote the job summary and returned exit 3. Comment publication and permission handling were verified with simulated API responses. Hosted publication and artifact upload were outside this run.
+## Verification
 
-## Existing tests updated for intended behavior
+| Check | Passed | Failed |
+| --- | ---: | ---: |
+| Strict TypeScript check | 1 | 0 |
+| Unit and integration suite | 98 | 0 |
+| Production build | 1 | 0 |
+| Built-page browser suite | 1 | 0 |
 
-- **compares names, roles, heading levels, states, and new or removed items** adds a shared structural path to the control that changes both role and name. The assertion still requires both changes. The ID alone no longer establishes that pair.
-- **neutralizes page-controlled Markdown, HTML, mentions, entities, and table delimiters** checks the same escaping in the removed button's high-severity row.
-- **shares grouping with the Action comment and exposes individual parts and announcement losses** keeps the state finding and checks that the default enabled wording is absent from speech and its state-loss explanation.
-- **surfaces uncertainty for delayed in JSON, comment and speech** checks the notice for changes during the capture wait and the later reading snapshot.
-- **refuses to compare a failed page in folder-missing** and **refuses to compare a failed page in wrong-type** now require a version 1 report, two side-specific reasons, zero findings for that page, and exit 3.
-- The sticky publishing tests and **publishes the job summary and artifact link when a pull request token cannot comment** account for the authenticated identity request. They still check first-post and later-edit behavior, pagination, marker ownership, permissions, and error handling.
-- **opens the built viewer under a subfolder and works without requests after load** also checks failed-page notes, capture time, and the resource warning in the viewer and speech text. The original shop findings, screenshots, audio, file input, and offline checks remain.
+The browser suite exercised keyboard selection, before-to-after playback, stable screenshot outlines during playback, visible focus in forced colours, file input and drop, and zero network requests after loading. The 390 px page had no horizontal overflow, including with the report input open. Chromium exposed the comparison regions, lost words, file label and selected button state in its accessibility tree. A manual screen reader session was unavailable.
 
-[REVIEW.md](REVIEW.md) records the earlier round's fixtures and observations.
+The build emitted a chunk-size warning for the bundle containing the embedded examples.

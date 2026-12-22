@@ -3,7 +3,7 @@ import { createController } from '../src/app/index.ts';
 import type { AudioEvents, ReportWorker, StartAudio } from '../src/app/index.ts';
 import { loadReport, maxReportBytes } from '../src/app/prepare.ts';
 import { problemMessages } from '../src/app/types.ts';
-import type { AppState, ReportView, WorkerMessage } from '../src/app/types.ts';
+import type { AppState, Cue, ReportView, WorkerMessage } from '../src/app/types.ts';
 import { buildTranscript, diff, renderJSON, renderMarkdown } from '../src/core/index.ts';
 import type { PageReport, SnapshotNode } from '../src/core/types.ts';
 
@@ -164,6 +164,48 @@ describe('report controller', () => {
     expect(app.getState()).toMatchObject({ playback: { kind: 'stopped' } });
   });
 
+  it('plays only the matching announcement ranges in order and cancels the sequence on Stop', async () => {
+    const calls: { events: AudioEvents; segment: Cue | undefined }[] = [];
+    const { app, workers } = controller((_source, events, segment) => {
+      calls.push({ events, segment });
+      return () => {};
+    });
+    const before = { key: '7', phrase: 'button, Save' };
+    const after = { key: '8', phrase: 'text, Save' };
+    const cue = (line: typeof before, start: number) => ({
+      announcementKey: line.key, text: `${line.phrase}.`, start, end: start + 1,
+    });
+    const wrong = cue({ ...after, phrase: 'hidden, Save' }, 2);
+    const result = await resultFor(JSON.stringify({ schemaVersion: 1, pages: [{
+      page: '/', before: empty, after: empty, changes: [], media: {
+        before: { audio: { mp3: 'YQ==', transcript: before.phrase, cues: [cue(before, 10)] } },
+        after: { audio: { mp3: 'YQ==', transcript: after.phrase, cues: [wrong, cue(after, 20)] } },
+      },
+    }] }));
+    app.dispatch({ type: 'open-example', id: 'shop' });
+    workers[0]!.send({ kind: 'success', result });
+    const play = { type: 'play-change', lines: { before, after } } as const;
+    app.dispatch(play);
+    expect(calls.map(call => call.segment)).toEqual([cue(before, 10)]);
+    calls[0]!.events.playing();
+    expect(app.getState()).toMatchObject({ playback: { kind: 'playing', side: 'before', scope: 'change' } });
+    calls[0]!.events.ended();
+    expect(calls.map(call => call.segment)).toEqual([cue(before, 10), cue(after, 20)]);
+    calls[1]!.events.playing();
+    expect(app.getState()).toMatchObject({ playback: { kind: 'playing', side: 'after', cue: cue(after, 20) } });
+    calls[1]!.events.ended();
+    expect(app.getState()).toMatchObject({ playback: { kind: 'stopped' } });
+
+    app.dispatch(play);
+    app.dispatch({ type: 'stop' });
+    calls[2]!.events.ended();
+    expect(calls).toHaveLength(3);
+    app.dispatch({ type: 'play-change', lines: { before, after: { ...after, phrase: 'No timed cue' } } });
+    expect(calls).toHaveLength(3);
+    app.dispatch({ type: 'play-change', lines: { before: null, after } });
+    expect(calls[3]?.segment).toEqual(cue(after, 20));
+  });
+
   it('provides recovery text for rejected or failed audio files', async () => {
     let audio: AudioEvents | undefined;
     const { app, workers } = controller((_source, events) => {
@@ -184,6 +226,16 @@ describe('report controller', () => {
 });
 
 describe('report preparation', () => {
+  it('only exposes a screenshot match when the report supplies it with matching captures', async () => {
+    const screenshot = { png: 'iVBORw0KGgo=' };
+    const media = { before: { screenshot }, after: { screenshot } };
+    const report = { page: '/', before: empty, after: empty, changes: [], media };
+    const load = (page: unknown) => resultFor(JSON.stringify({ schemaVersion: 1, pages: [page] }));
+    expect((await load(report)).pages[0]?.screenshotsMatch).toBe(false);
+    expect((await load({ ...report, screenshotsMatch: true })).pages[0]?.screenshotsMatch).toBe(true);
+    expect((await load({ ...report, media: { before: media.before }, screenshotsMatch: true })).pages[0]?.screenshotsMatch).toBe(false);
+  });
+
   it.each([
     ['{', 'json'],
     ['[]', 'kind'],

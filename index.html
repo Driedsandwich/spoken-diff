@@ -3,32 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob: data:; img-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob: data:; img-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
-  <title>Hear the PR report viewer</title>
+  <link rel="stylesheet" href="./src/app/styles.css">
+  <title>Spoken Diff</title>
 </head>
 <body>
-  <main>
-    <h1>Hear the PR report viewer</h1>
-    <p id="report-help">Choose or drop a comparison report.json from the command line or Action.</p>
-    <label for="report-file">Report file</label>
-    <input type="file" id="report-file" accept=".json,application/json" aria-describedby="report-help">
-    <fieldset id="examples"><legend>Examples</legend></fieldset>
+  <header class="masthead">
+    <div class="shell masthead-layout">
+      <div class="identity">
+        <h1>Spoken Diff</h1>
+        <p>Compare what the browser announces before and after a pull request.</p>
+      </div>
+      <details class="report-input">
+        <summary>Open report</summary>
+        <div class="input-options">
+          <label for="report-file">Report file</label>
+          <p id="report-help">Choose or drop a comparison report.json from the command line or Action. Nothing is uploaded.</p>
+          <input type="file" id="report-file" accept=".json,application/json" aria-describedby="report-help">
+          <fieldset id="examples"><legend>Examples</legend></fieldset>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main class="shell">
     <p id="status" role="status" aria-atomic="true"></p>
     <button type="button" id="cancel" hidden>Cancel loading</button>
     <section id="report" aria-labelledby="report-heading" hidden>
-      <h2 id="report-heading"></h2>
+      <div class="overview">
+        <div>
+          <h2 id="report-heading"></h2>
+          <h3 id="page-heading"></h3>
+          <p id="visual-result" hidden></p>
+        </div>
+        <p class="result" id="page-result"><strong id="finding-count"></strong> <span id="finding-unit"></span></p>
+      </div>
       <div id="page-choice">
         <label for="page">Report page</label>
         <select id="page"></select>
       </div>
-      <h3 id="page-heading"></h3>
-      <fieldset>
-        <legend>Audio playback</legend>
-        <button type="button" id="play-before">Play before</button>
-        <button type="button" id="play-after">Play after</button>
-        <button type="button" id="stop">Stop</button>
+
+      <fieldset class="player">
+        <legend class="sr-only">Audio playback</legend>
+        <div class="player-controls">
+          <button type="button" id="play-change" class="primary" aria-describedby="speech-note"><span class="play-mark" aria-hidden="true"></span>Play the change</button>
+          <button type="button" id="stop">Stop</button>
+          <div class="page-controls" role="group" aria-label="Full-page audio">
+            <span aria-hidden="true">Full page</span>
+            <button type="button" id="play-before">Play before</button>
+            <button type="button" id="play-after">Play after</button>
+          </div>
+        </div>
+        <p class="speech-note" id="speech-note">This approximate speech uses browser accessibility data. Screen readers sound different.</p>
         <p id="playback" role="status" aria-atomic="true"></p>
+        <p id="line-audio-note" hidden>Line audio is unavailable for this change.</p>
+      </fieldset>
+
+      <div id="page-content"></div>
+
+      <details id="audio-settings" class="report-detail">
+        <summary>Audio attachments</summary>
         <div id="audio-before-choice">
           <label for="audio-before">Attach before audio</label>
           <input id="audio-before" type="file" accept=".mp3,.wav,.aif,.aiff">
@@ -39,8 +73,7 @@
           <input id="audio-after" type="file" accept=".mp3,.wav,.aif,.aiff">
           <span id="audio-after-name"></span>
         </div>
-      </fieldset>
-      <div id="page-content"></div>
+      </details>
     </section>
     <noscript>Enable JavaScript to open reports on this page.</noscript>
   </main>

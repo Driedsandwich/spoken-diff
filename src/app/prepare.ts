@@ -74,7 +74,7 @@ export async function loadReport(
   if ('kind' in validated) return send(validated);
   send({ kind: 'progress', progress: 'preparing' });
 
-  const pages = validated.pages.map(({ media = {}, ...report }): PageView => {
+  const pages = validated.pages.map(({ media = {}, screenshotsMatch, ...report }): PageView => {
     const { before, after, changes } = report;
     const readingReliable = !report.status && !readingUncertain(before) && !readingUncertain(after) && !report.warnings?.length;
     const complete = readingReliable && before.tab.status !== 'limit' && after.tab.status !== 'limit';
@@ -84,6 +84,8 @@ export async function loadReport(
       : withComparisonNotes('');
     return {
       report,
+      screenshotsMatch: screenshotsMatch === true && Boolean(media.before?.screenshot
+        && media.before.screenshot.png === media.after?.screenshot?.png),
       findings: groupFindings(changes),
       announcements: {
         reading: comparisons(before.reading, after.reading, readingReliable),

@@ -1,12 +1,12 @@
 import { createBrowserController } from './browser.ts';
+import { makeComparison } from './comparison.ts';
+import { byId, element, sides, updateText } from './dom.ts';
 import { examples } from './index.ts';
 import { comparisonNotices, hasCaptureLimit, pageSideAvailable, transcriptNotices } from '../core/notices.ts';
 import type { AppState, PageView } from './index.ts';
 import type { AnnouncementComparison, Progress, ReportView } from './types.ts';
 
 const app = createBrowserController();
-const sides = ['before', 'after'] as const;
-const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = byId('status');
 const report = byId('report');
 const pageChoice = byId('page-choice');
@@ -17,15 +17,10 @@ const fileInput = byId<HTMLInputElement>('report-file');
 const stop = byId<HTMLButtonElement>('stop');
 const playbackStatus = byId('playback');
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function updateText(node: HTMLElement, text: string): void {
-  if (node.textContent !== text) node.textContent = text;
-}
+const playChange = byId<HTMLButtonElement>('play-change');
+const inputSettings = document.querySelector<HTMLDetailsElement>('.report-input')!;
+let comparison: ReturnType<typeof makeComparison> | undefined;
+let stopTarget: HTMLButtonElement = playChange;
 
 function disclosure(label: string, contents: Node): HTMLDetailsElement {
   const details = element('details');
@@ -89,33 +84,58 @@ function announcementDetails(pair: AnnouncementComparison, page: PageView): Node
 
 function showPage(page: PageView): void {
   const raw = page.report;
-  byId('page-heading').textContent = raw.page;
-  const content = document.createDocumentFragment();
-  for (const note of comparisonNotices(raw)) content.append(element('p', note));
+  const heading = byId('page-heading');
+  heading.textContent = raw.page;
+  heading.hidden = raw.page === '/';
+  const visual = byId('visual-result');
+  visual.hidden = !page.screenshotsMatch;
+  if (page.screenshotsMatch) {
+    const speechDiffers = raw.changes.some(change => change.sequence === 'reading'
+      && change.before?.phrase !== change.after?.phrase);
+    visual.textContent = speechDiffers ? 'Same screenshots. Different speech.' : 'Screenshots match';
+  }
+  byId('page-result').hidden = raw.status === 'failed';
+  byId('finding-count').textContent = String(page.findings.length);
+  byId('finding-unit').textContent = page.findings.length === 0 ? 'changes found'
+    : page.findings.length === 1 ? 'accessibility change' : 'accessibility changes';
+
+  comparison = makeComparison(page, () => {
+    const state = app.getState();
+    if (!('result' in state)) return;
+    if ('scope' in state.playback && state.playback.scope === 'change') app.dispatch({ type: 'stop' });
+    else updateAudio(state, page);
+  });
+  const notes = element('div');
+  for (const note of comparisonNotices(raw)) notes.append(element('p', note));
   for (const side of sides) {
     if (!pageSideAvailable(raw, side)) continue;
     for (const note of transcriptNotices(raw[side])) {
-      content.append(element('p', `${side === 'before' ? 'Before' : 'After'} · ${note}`));
+      notes.append(element('p', `${side === 'before' ? 'Before' : 'After'} · ${note}`));
     }
   }
-  content.append(element('h4', 'Findings'));
+  if (!page.findings.length && raw.status !== 'failed' && !raw.warnings?.includes('same-source-varies')) {
+    notes.append(element('p', hasCaptureLimit(raw) ? 'No findings in the captured data for this page.' : 'No findings for this page.'));
+  }
+  const pageNotes = disclosure('Page notes', notes);
+  pageNotes.open = !page.findings.length;
+  pageNotes.className = 'report-detail';
+
+  const content = element('div');
+  content.append(element('p', status.textContent));
+  const reportDetails = disclosure('Report details', content);
+  reportDetails.className = 'report-detail';
   if (page.findings.length) {
     const findings = lazyList(`Grouped findings (${page.findings.length})`, page.findings, finding => {
       const item = element('div');
       item.append(element('p', `${finding.severity} severity`));
       const parts = element('ul');
-      for (const part of finding.parts) parts.append(element('li', `${part.kind} — ${part.sentence}`));
+      for (const part of finding.parts) parts.append(element('li', `${part.kind}. ${part.sentence}`));
       item.append(parts);
       return item;
     });
-    findings.open = true;
     content.append(findings, lazyList(`Raw findings (${raw.changes.length})`, raw.changes,
       change => element('pre', JSON.stringify(change, null, 2))));
-  } else if (raw.status !== 'failed' && !raw.warnings?.includes('same-source-varies')) {
-    content.append(element('p', hasCaptureLimit(raw) ? 'No findings in the captured data for this page.' : 'No findings for this page.'));
   }
-
-  content.append(element('h4', 'Announcements'));
   const details = (pair: AnnouncementComparison) => announcementDetails(pair, page);
   content.append(
     lazyList('Reading order', page.announcements.reading, details),
@@ -123,28 +143,8 @@ function showPage(page: PageView): void {
     lazyList('Click targets skipped by Tab', page.announcements.skipped, details),
     lazyList('Focus cycle', page.announcements.cycle, details),
   );
-  content.append(element('h4', 'Speech transcripts'));
   for (const side of sides) content.append(disclosure(`Text transcript (${side})`, element('pre', page.speech[side])));
-
-  content.append(element('h4', 'Screenshots'));
-  for (const side of sides) {
-    if (!pageSideAvailable(raw, side)) continue;
-    const screenshot = page.media[side]?.screenshot;
-    if (!screenshot) {
-      content.append(element('p', `No ${side} screenshot is included in this report.`));
-      continue;
-    }
-    const figure = element('figure');
-    const image = element('img');
-    image.alt = `Screenshot of the ${side} page`;
-    image.addEventListener('error', () => {
-      image.replaceWith(element('p', 'This screenshot could not be displayed. Download the report again or open another report.'));
-    }, { once: true });
-    image.src = `data:image/png;base64,${screenshot.png}`;
-    figure.append(image, element('figcaption', side === 'before' ? 'Before' : 'After'));
-    content.append(figure);
-  }
-  pageContent.replaceChildren(content);
+  pageContent.replaceChildren(...comparison.content, pageNotes, reportDetails);
 }
 
 function updateAudio(state: Extract<AppState, { result: unknown }>, page: PageView): void {
@@ -161,7 +161,19 @@ function updateAudio(state: Extract<AppState, { result: unknown }>, page: PageVi
     updateText(byId(`audio-${side}-name`), local ? `Attached: ${local}` : '');
   }
   const playback = state.playback;
-  stop.disabled = playback.kind !== 'starting' && playback.kind !== 'playing';
+  const active = playback.kind === 'starting' || playback.kind === 'playing';
+  const segment = active && playback.scope === 'change';
+  const returnFocus = !active && document.activeElement === stop;
+  if (active) stopTarget = segment ? playChange : byId<HTMLButtonElement>(`play-${playback.side}`);
+  stop.disabled = !active;
+  playChange.disabled = !comparison?.canPlay();
+  comparison?.setPlaying(segment && playback.kind === 'playing' ? playback.side : undefined);
+  byId('line-audio-note').hidden = !page.findings.length || !playChange.disabled;
+  byId('audio-settings').hidden = sides.every(side => byId(`audio-${side}-choice`).hidden);
+  if (returnFocus) {
+    if (stopTarget.disabled) byId<HTMLDetailsElement>('audio-settings').querySelector('summary')?.focus();
+    else stopTarget.focus();
+  }
   let message: string;
   switch (playback.kind) {
     case 'error':
@@ -180,6 +192,8 @@ function updateAudio(state: Extract<AppState, { result: unknown }>, page: PageVi
         : 'No audio is included. Attach the clips from the report artifact if available.';
       break;
   }
+  playbackStatus.classList.toggle('sr-only', segment || (playback.kind === 'stopped' && available && timed));
+  playbackStatus.classList.toggle('playing-page', playback.kind === 'playing' && !segment);
   updateText(playbackStatus, message);
 }
 
@@ -195,6 +209,7 @@ let renderedPage: PageView | undefined;
 app.subscribe(state => {
   cancel.hidden = state.kind !== 'working';
   report.hidden = !('result' in state);
+  status.classList.toggle('sr-only', 'result' in state);
   switch (state.kind) {
     case 'empty':
       updateText(status, 'Choose a report or open an example.');
@@ -238,13 +253,22 @@ app.subscribe(state => {
   }
   renderedReport = undefined;
   renderedPage = undefined;
+  comparison = undefined;
   pageSelect.replaceChildren();
   pageContent.replaceChildren();
 });
 
 function openFiles(files: FileList | null): void {
-  if (files?.length === 1 && files[0]) app.dispatch({ type: 'open-file', file: files[0] });
-  else if (files && files.length > 1) app.dispatch({ type: 'reject-multiple' });
+  if (!files?.length) return;
+  closeInputs();
+  if (files.length === 1 && files[0]) app.dispatch({ type: 'open-file', file: files[0] });
+  else app.dispatch({ type: 'reject-multiple' });
+}
+
+function closeInputs(): void {
+  const returnFocus = inputSettings.contains(document.activeElement);
+  inputSettings.open = false;
+  if (returnFocus) inputSettings.querySelector('summary')?.focus();
 }
 
 fileInput.addEventListener('change', () => {
@@ -262,13 +286,13 @@ document.addEventListener('drop', event => {
 pageSelect.addEventListener('change', () => app.dispatch({ type: 'select-page', index: Number(pageSelect.value) }));
 cancel.addEventListener('click', () => {
   app.dispatch({ type: 'cancel' });
+  inputSettings.open = true;
   fileInput.focus();
 });
-stop.addEventListener('click', () => {
-  const state = app.getState();
-  app.dispatch({ type: 'stop' });
-  if ('playback' in state && 'side' in state.playback) byId(`play-${state.playback.side}`).focus();
+playChange.addEventListener('click', () => {
+  if (comparison?.canPlay()) app.dispatch({ type: 'play-change', lines: comparison.selectedLines() });
 });
+stop.addEventListener('click', () => app.dispatch({ type: 'stop' }));
 for (const side of sides) {
   byId(`play-${side}`).addEventListener('click', () => app.dispatch({ type: 'play', side }));
   const input = byId<HTMLInputElement>(`audio-${side}`);
@@ -281,7 +305,10 @@ for (const side of sides) {
 for (const example of examples) {
   const button = element('button', example.label);
   button.type = 'button';
-  button.addEventListener('click', () => app.dispatch({ type: 'open-example', id: example.id }));
+  button.addEventListener('click', () => {
+    closeInputs();
+    app.dispatch({ type: 'open-example', id: example.id });
+  });
   byId('examples').append(button, document.createTextNode(' '));
 }
 app.dispatch({ type: 'open-example', id: examples[0].id });
