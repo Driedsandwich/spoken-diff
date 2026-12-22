@@ -1,0 +1,20 @@
+{
+  "name": "hear-the-pr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT-0",
+  "engines": { "node": ">=22.18.0 <23" },
+  "exports": { ".": "./src/index.ts", "./core": "./src/core/index.ts" },
+  "scripts": {
+    "hear": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": { "playwright": "1.66.1" },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

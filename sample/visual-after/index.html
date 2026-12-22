@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Juniper Supply</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e6ebf4; color: #203b34; font: 16px system-ui, sans-serif; }
+    header { background: #213e36; color: #fbf8ee; padding: 20px max(24px, calc((100% - 760px) / 2));
+      display: flex; align-items: center; justify-content: space-between; white-space: nowrap; }
+    header a { color: inherit; }
+    main { max-width: 808px; margin: auto; padding: 36px 24px; }
+    h1 { font-size: 38px; margin: 0 0 4px; }
+    main > p { margin: 0 0 26px; }
+    article { padding: 22px; background: #fffdf6; border: 1px solid #cfd7c3; border-radius: 16px;
+      display: grid; grid-template-columns: minmax(100px, 225px) 1fr; align-items: center; gap: 24px; }
+    article img { width: 100%; display: block; border-radius: 10px; }
+    .product-title { font: 650 24px system-ui, sans-serif; margin: 0 0 6px; }
+    .price { margin: 0 0 16px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .action { appearance: none; display: inline-flex; align-items: center; margin: 0; text-align: left;
+      border: 1px solid #264b3f; border-radius: 7px; background: #264b3f; color: #fffdf6;
+      font: 600 14px system-ui, sans-serif; line-height: 20px; padding: 8px 12px; cursor: pointer; }
+    .secondary { background: #fffdf6; color: #264b3f; }
+    .quantity { display: flex; gap: 9px; align-items: center; margin: 0 0 12px; }
+    .quantity input { width: 61px; padding: 5px; font: inherit; border: 1px solid #8b9d8b; border-radius: 5px; }
+    :focus-visible { outline: 3px solid #b03b16; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <header><strong>JUNIPER SUPPLY</strong><nav aria-label="Shop"><a href="#collection" aria-current="page">Collection</a></nav></header>
+  <main id="collection">
+    <h1>Field collection</h1>
+    <p>Useful objects for slower mornings.</p>
+    <article>
+      <img id="mug-photo" src="mug.png" alt="Green stoneware mug with a ridged finish" width="225" height="150">
+      <div>
+        <h2 id="product-title" class="product-title">Ridge mug</h2>
+        <p class="price">$18 · Stoneware</p>
+        <div class="quantity"><label for="quantity">Quantity</label> <input id="quantity" type="number" min="1" value="1"></div>
+        <div class="actions">
+          <button id="add" class="action" onclick="document.querySelector('#status').textContent = 'Mug added.'">Add to cart</button>
+          <button id="save" class="action secondary" onclick="document.querySelector('#status').textContent = 'Mug saved.'">Save for later</button>
+        </div>
+      </div>
+    </article>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,67 @@
+name: Screen-reader comparison
+description: Compare Chromium reading and Tab order and publish a sticky pull request report.
+inputs:
+  before-folder:
+    description: Build folder for the base version.
+    required: false
+  before-url:
+    description: Base URL for the base version.
+    required: false
+  after-folder:
+    description: Build folder for the proposed version.
+    required: false
+  after-url:
+    description: Base URL for the proposed version.
+    required: false
+  pages:
+    description: Page paths, one per line, relative to both sources.
+    required: false
+    default: /
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '22'
+        package-manager-cache: false
+    - name: Install Chromium and the capture dependency
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        npm ci --omit=dev --ignore-scripts --no-audit
+        npx playwright install --with-deps --only-shell chromium
+    - name: Install optional offline speech engine
+      if: runner.os == 'Linux'
+      continue-on-error: true
+      shell: bash
+      run: |
+        if ! command -v espeak-ng >/dev/null && command -v apt-get >/dev/null; then
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng
+        fi
+    - name: Capture the accessibility comparison
+      id: capture
+      shell: bash
+      env:
+        HEAR_BEFORE_FOLDER: ${{ inputs.before-folder }}
+        HEAR_BEFORE_URL: ${{ inputs.before-url }}
+        HEAR_AFTER_FOLDER: ${{ inputs.after-folder }}
+        HEAR_AFTER_URL: ${{ inputs.after-url }}
+        HEAR_PAGES: ${{ inputs.pages }}
+      run: node "$GITHUB_ACTION_PATH/src/action.ts" capture
+    - name: Upload the report and any audio clips
+      id: artifact
+      uses: actions/upload-artifact@v7
+      continue-on-error: true
+      with:
+        name: ${{ steps.capture.outputs.name }}
+        path: ${{ steps.capture.outputs.directory }}
+        if-no-files-found: error
+    - name: Write the job summary and update the pull request
+      shell: bash
+      env:
+        HEAR_REPORT_DIRECTORY: ${{ steps.capture.outputs.directory }}
+        HEAR_AUDIO_STATUS: ${{ steps.capture.outputs.audio }}
+        HEAR_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        HEAR_TOKEN: ${{ github.token }}
+      run: node "$GITHUB_ACTION_PATH/src/action.ts" publish
