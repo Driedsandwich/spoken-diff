@@ -21,6 +21,10 @@ await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
   c.innerHTML = '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2l14 9-6.4 1.2L7.4 18z" fill="#111" stroke="#fff" stroke-width="1.6"/></svg>';
   document.body.append(c); addEventListener('mousemove', e => { c.style.left = e.pageX + 'px'; c.style.top = e.pageY + 'px'; }, true);
 }));
+// Note every clip the page really plays, so the same sound can be placed at the same moment.
+const sounds = [];
+await page.exposeFunction('recSound', s => sounds.push({...s, wall: Date.now()}));
+await page.addInitScript(() => { const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, duration = this.buffer.duration - offset) { recSound({lead: Math.max(0, when - this.context.currentTime), offset, duration, clip: this.buffer.duration}); return start.call(this, ...arguments); }; });
 await page.goto(url); await page.waitForLoadState('networkidle');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let mouse = {x: 640, y: 600};
@@ -43,7 +47,30 @@ const api = {
   async setCard(selector, html) { await cardPage.locator(selector).evaluate((n, h) => { n.innerHTML = h; }, html); },
   async app() { current = page; },
   // Really run a command in the repo and show it. keep(line) selects the output lines to show.
-  async terminal(command, {keep = () => true, max = 16} = {}) { const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); await api.card(`<pre style="background:#111;color:#f4f4f4;padding:28px;height:540px;overflow:hidden" id="t">$ </pre>`); const run = new Promise(r => { const p = spawn('zsh', ['-c', command], {cwd: root}); let o = ''; p.stdout.on('data', d => o += d); p.stderr.on('data', d => o += d); p.on('close', code => r({o, code})); }); for (let i = 1; i <= command.length; i += 2) { await api.setCard('#t', '$ ' + esc(command.slice(0, i + 1))); await wait(40); } const {o, code} = await run; const lines = o.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(l => l.trim() && !l.startsWith('> ')).filter(keep).slice(0, max); await api.setCard('#t', esc(['$ ' + command, '', ...lines, '', `exit code ${code}`].join('\n'))); return {output: o, code}; },
+  async terminal(command, {keep = () => true, max = 16, fontSize = 20, type = true} = {}) {
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const prompt = esc('$ ' + command);
+    await api.card(`<pre style="background:#111;color:#f4f4f4;padding:28px;min-height:540px;font-size:${fontSize}px;line-height:1.28" id="t">${type ? '$ ' : prompt}</pre>`);
+    const run = new Promise((resolve, reject) => {
+      const child = spawn(command, {cwd: root, shell: true});
+      let output = '';
+      child.stdout.on('data', data => output += data);
+      child.stderr.on('data', data => output += data);
+      child.once('error', reject);
+      child.once('close', code => resolve({output, code}));
+    });
+    if (type) {
+      for (let end = 2; end < command.length; end += 2) {
+        await api.setCard('#t', '$ ' + esc(command.slice(0, end)));
+        await wait(40);
+      }
+      await api.setCard('#t', prompt);
+    }
+    const {output, code} = await run;
+    const lines = output.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(line => line.trim() && !line.startsWith('> ')).filter(keep).slice(0, max);
+    await api.setCard('#t', esc(['$ ' + command, '', ...lines, '', `exit code ${code}`].join('\n')));
+    return {output, code};
+  },
 };
 const frames = []; let on = true, n = 0, t0 = Date.now();
 const loop = (async () => { while (on) { const at = (Date.now() - t0) / 1000; try { const b = await current.screenshot({type: 'jpeg', quality: 93}); const f = `frames/${String(n++).padStart(5, '0')}.jpg`; fs.writeFileSync(`${out}/${f}`, b); frames.push({f, at}); } catch (e) { errors.push('frame ' + e.message.slice(0, 80)); await wait(20); } } })();
@@ -51,4 +78,7 @@ const marks = [];
 for (const t of timing) { const start = (Date.now() - t0) / 1000; if (!scenes[t.id]) throw new Error('no scene ' + t.id); await scenes[t.id](api, t); const used = (Date.now() - t0) / 1000 - start; if (used < t.seconds) await wait((t.seconds - used) * 1000); marks.push({...t, start: +start.toFixed(2), end: +((Date.now() - t0) / 1000).toFixed(2)}); console.log(`${t.id} narration ${t.seconds}s actions ${used.toFixed(1)}s${used > t.seconds + .3 ? ' LONGER THAN NARRATION' : ''}`); }
 const total = (Date.now() - t0) / 1000; on = false; await loop; await browser.close(); server.close();
 fs.writeFileSync(out + '/frames.txt', frames.map((x, i) => `file '${x.f}'\nduration ${((frames[i + 1]?.at ?? total) - x.at).toFixed(4)}`).join('\n') + `\nfile '${frames.at(-1).f}'\n`);
-fs.writeFileSync(out + '/marks.json', JSON.stringify({total, marks}, null, 1)); console.log(`total ${total.toFixed(1)}s, ${frames.length} frames, ${(frames.length / total).toFixed(1)} fps, errors ${errors.length}`, errors.slice(0, 3)); process.exit(errors.some(e => !e.startsWith('frame')) ? 1 : 0);
+fs.writeFileSync(out + '/marks.json', JSON.stringify({total, marks, sounds: sounds.map(s => ({at: +((s.wall - t0) / 1000 + s.lead).toFixed(3), offset: s.offset, duration: s.duration, clip: s.clip}))}, null, 1)); console.log(`total ${total.toFixed(1)}s, ${frames.length} frames, ${(frames.length / total).toFixed(1)} fps, errors ${errors.length}`, errors.slice(0, 3)); 
+// A dropped frame or a slow machine makes the pictures lag behind the voice, so refuse the take.
+const usable = errors.length === 0 && frames.length / total >= 15; if (!usable) console.log('NOT USABLE: errors, or fewer than 15 frames per second');
+process.exit(usable ? 0 : 1);

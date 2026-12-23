@@ -17,7 +17,7 @@
   Page open on the shop example. Two pictures, nothing moves.
 
 ## S02: The voice changes and the picture does not
-- Seconds: 14
+- Seconds: 10.3
 - Narration:
   [—]
 - On-screen text:
@@ -31,7 +31,7 @@
 ## S03: A button became plain text
 - Seconds: 24
 - Narration:
-  Someone replaced the button with a styled div. A mouse still works. The word button is gone, and the Tab key no longer stops there. In a normal review, nobody would see it.
+  Someone replaced the button with a styled div. A mouse still works. The word button is gone, and the Tab key no longer stops there. Comparing the two pictures would not show it.
 - On-screen text:
   <button> → <div> / Tab no longer stops here
 - Sources:
