@@ -20,9 +20,11 @@ const stagePage = `<!doctype html><meta charset="utf-8"><title>Sample shop</titl
 iframe{width:100%;height:470px;border:2px solid #141a1f;box-sizing:border-box;background:#fff}p{margin:0;min-height:34px}b{font-weight:750}</style>
 <span>Before</span><span>After</span>
 <iframe id="before" src="before/index.html"></iframe><iframe id="after" src="after/index.html"></iframe>
-<p>Keyboard focus: <b id="before-focus">none</b></p><p>Keyboard focus: <b id="after-focus">none</b></p>
-<script>setInterval(()=>{for(const id of ['before','after']){const d=document.getElementById(id).contentDocument;const e=d.activeElement;
-const on=e&&e!==d.body;document.getElementById(id+'-focus').textContent=!on?'none':e.id==='quantity'?'Quantity':e.textContent.trim();}},50)</script>`;
+<p id="before-tab"></p><p id="after-tab"></p>
+<script>const seen={};setInterval(()=>{for(const id of ['before','after']){const d=document.getElementById(id).contentDocument;const e=d.activeElement;
+const out=document.getElementById(id+'-tab');const on=e&&e!==d.body&&d.hasFocus();
+if(on&&e.id==='quantity'){seen[id]='start';out.textContent='Focus on Quantity';}
+else if(seen[id]==='start'){seen[id]='done';out.innerHTML='Tab from Quantity: <b></b>';out.lastChild.textContent=on?e.textContent.trim():'leaves the page';}}},40)</script>`;
 
 function clock(a, timing) {
   const start = performance.now();
