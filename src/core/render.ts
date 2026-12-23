@@ -1,4 +1,5 @@
-import { cleanText } from './transcript.ts';
+import { cleanText, comparisonPhrase } from './transcript.ts';
+import { align } from './diff.ts';
 import { compareFindings, groupFindings } from './group.ts';
 import { comparisonNotices, hasCaptureLimit, pageSideAvailable, readingUncertain, transcriptNotices } from './notices.ts';
 import type { Announcement, PageReport, Transcript } from './types.ts';
@@ -13,8 +14,8 @@ function readingLines(entries: Announcement[], empty: string): string[] {
   return entries.length ? entries.map(entry => `- ${escapeMarkdown(entry.phrase)}`) : [empty];
 }
 
-function clickTarget(entry: Announcement): string {
-  return entry.hint ? `${entry.phrase} (visible text: ${entry.hint})` : entry.phrase;
+function clickTarget(entry: Announcement, phrase = entry.phrase): string {
+  return entry.hint && entry.hint !== entry.name ? `${phrase} (visible text: ${entry.hint})` : phrase;
 }
 
 function transcriptLines(transcript: Transcript): string[] {
@@ -104,15 +105,27 @@ export function renderJSON(reports: readonly PageReport[]): string {
 }
 
 /** Script lines carry capture-local keys for timing when synthesized individually. */
-export function audioScriptLines(transcript: Transcript): { text: string; announcementKey?: string }[] {
-  const phrases = (entries: Announcement[], format = (entry: Announcement) => entry.phrase) =>
+export function audioScriptLines(
+  transcript: Transcript, other?: Transcript,
+): { text: string; announcementKey?: string }[] {
+  const phrases = (entries: Announcement[], format: (entry: Announcement) => string) =>
     entries.map(entry => ({ text: `${cleanText(format(entry))}.`, announcementKey: entry.key }));
+  function matches(entries: Announcement[], others: Announcement[] = []) {
+    return new Map((others.length ? align(entries, others) : []).map(pair => [entries[pair.before]!.key, others[pair.after]!]));
+  }
+  const reading = matches(transcript.reading, other?.reading);
+  const tab = matches(transcript.tab.entries, other?.tab.entries);
+  const skipped = matches(transcript.tab.unreachable, other?.tab.unreachable);
   return [
     ...transcriptNotices(transcript).map(text => ({ text })),
-    { text: 'Reading order.' }, ...(transcript.reading.length ? phrases(transcript.reading) : [{ text: 'No reading entries.' }]),
-    { text: '' }, { text: 'Tab order.' }, ...(transcript.tab.entries.length ? phrases(transcript.tab.entries) : [{ text: 'No focus stops.' }]),
+    { text: 'Reading order.' }, ...(transcript.reading.length
+      ? phrases(transcript.reading, entry => comparisonPhrase(entry, reading.get(entry.key))) : [{ text: 'No reading entries.' }]),
+    { text: '' }, { text: 'Tab order.' }, ...(transcript.tab.entries.length
+      ? phrases(transcript.tab.entries, entry => comparisonPhrase(entry, tab.get(entry.key) ?? reading.get(entry.key)))
+      : [{ text: 'No focus stops.' }]),
     ...(transcript.tab.unreachable.length ?
-      [{ text: '' }, { text: 'Click targets skipped by Tab.' }, ...phrases(transcript.tab.unreachable, clickTarget)] : []),
+      [{ text: '' }, { text: 'Click targets skipped by Tab.' }, ...phrases(transcript.tab.unreachable,
+        entry => clickTarget(entry, comparisonPhrase(entry, skipped.get(entry.key) ?? reading.get(entry.key))))] : []),
     { text: '' },
   ];
 }
@@ -121,7 +134,7 @@ export function pageAudioScriptLines(report: PageReport, side: 'before' | 'after
   return [
     { text: `Page ${cleanText(report.page)}.` },
     ...comparisonNotices(report).map(text => ({ text })),
-    ...(pageSideAvailable(report, side) ? audioScriptLines(report[side]) : []),
+    ...(pageSideAvailable(report, side) ? audioScriptLines(report[side], report[side === 'before' ? 'after' : 'before']) : []),
   ];
 }
 

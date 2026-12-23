@@ -1,5 +1,6 @@
 import type { Finding } from '../core/group.ts';
 import type { Announcement, PageReport } from '../core/types.ts';
+import type { PixelCounts } from './pixels.ts';
 
 export type Side = 'before' | 'after';
 
@@ -40,6 +41,7 @@ export interface AnnouncementComparison {
 export interface PageView {
   report: PageReport;
   screenshotsMatch: boolean;
+  pixels?: PixelCounts;
   findings: Finding[];
   announcements: {
     reading: AnnouncementComparison[];

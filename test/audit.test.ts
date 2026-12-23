@@ -32,6 +32,17 @@ it('labels an ambiguous unkeyed replacement in user-visible output', async () =>
   expect(comment).toContain('A removed entry and a new entry share a structural location');
 }, 45_000);
 
+it('carries a button-to-text change from the CLI capture into the comment and speech', async () => {
+  const { code, report, comment, speech } = await runCase('button-to-text');
+  expect(code).toBe(0);
+  expect(report?.changes.map(change => change.kind)).toEqual(['role changed', 'now unreachable by keyboard']);
+  expect(report?.changes[0]).toMatchObject({ before: { role: 'button', name: 'Add to cart' },
+    after: { role: 'StaticText', name: 'Add to cart' }, sentence: '“Add to cart” is now announced as text instead of button.' });
+  expect(comment).toContain('“Add to cart” is now announced as text instead of button&#46;');
+  expect(speech).toContain('\ntext, Add to cart.\n');
+  expect(speech).not.toMatch(/generic element|in main landmark/u);
+}, 45_000);
+
 it.each(['description', 'describedby'] as const)('reports a Chromium description loss in %s across outputs', async id => {
   const { report, comment } = await runCase(id);
   const change = report?.changes.find(entry => entry.kind === 'description lost');

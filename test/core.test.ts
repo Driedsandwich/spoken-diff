@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildTranscript, diff, escapeMarkdown, renderAudioScript, renderJSON, renderMarkdown } from '../src/core/index.ts';
 import type { PageReport, SnapshotNode, Transcript } from '../src/core/index.ts';
+import { pageAudioScriptLines } from '../src/core/render.ts';
 
 function button(id: string, extra: Partial<SnapshotNode> = {}): SnapshotNode {
   return { key: id, identity: { id }, role: 'button', name: id, ...extra };
@@ -28,6 +29,20 @@ function minimumMovesBySubsets(before: string[], after: string[]): number {
 }
 
 describe('transcript and diff', () => {
+  it('keeps changed landmarks in the speech comparison and details keep the full phrases', () => {
+    const entry = button('Buy', { parent: 'section', description: 'Adds one mug' });
+    const landmark = { key: 'section', identity: {}, role: 'main', name: 'Shop' };
+    const before = snapshot([landmark, entry], ['Buy']);
+    const after = snapshot([{ ...landmark, name: 'Checkout' }, entry], ['Buy']);
+    const report = { page: '/', before, after, changes: diff(before, after) };
+    const buyLines = (page: PageReport, side: 'before' | 'after') => pageAudioScriptLines(page, side)
+      .filter(line => line.announcementKey === 'Buy').map(line => line.text);
+    expect(buyLines(report, 'before')).toEqual(Array(2).fill('button, Buy, in Shop main landmark, description Adds one mug.'));
+    expect(buyLines(report, 'after')).toEqual(Array(2).fill('button, Buy, in Checkout main landmark, description Adds one mug.'));
+    expect(buyLines({ ...report, after: before }, 'after')).toEqual(Array(2).fill('button, Buy, description Adds one mug.'));
+    expect(renderAudioScript(before)).toContain('button, Buy, in Shop main landmark, description Adds one mug.');
+  });
+
   it('does not report a semantic change for different transient browser keys', () => {
     const before = snapshot([button('Checkout')], ['Checkout']);
     const after = snapshot([button('Checkout', { key: 'new-key' })], ['new-key']);

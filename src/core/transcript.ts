@@ -58,6 +58,21 @@ export function roleLabel(role: string): string {
   return Object.hasOwn(labels, role) ? labels[role]! : role;
 }
 
+function landmarkPhrase({ role, name }: NonNullable<ReadingContext['landmark']>): string {
+  return `in ${[name, roleLabel(role)].filter(Boolean).join(' ')} landmark`;
+}
+
+/** Keep the recorded speech, apart from a landmark both entries share. */
+export function comparisonPhrase(entry: Announcement, other?: Announcement): string {
+  const landmark = entry.context.landmark;
+  if (!landmark || landmarks.has(entry.role) || landmark.role !== other?.context.landmark?.role
+    || landmark.name !== other.context.landmark.name) return entry.phrase;
+  const suffix = entry.description ? `, description ${entry.description}` : '';
+  const context = `, ${landmarkPhrase(landmark)}`;
+  return entry.phrase.endsWith(context + suffix)
+    ? entry.phrase.slice(0, -(context.length + suffix.length)) + suffix : entry.phrase;
+}
+
 /** Render the speech approximation without Markdown or browser dependencies. */
 export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>, hasSelectedOption = false): string {
   const { role, name, description, states, level, context } = entry;
@@ -86,7 +101,7 @@ export function formatAnnouncement(entry: Omit<Announcement, 'phrase'>, hasSelec
   }
   const landmark = context.landmark;
   if (landmark && !landmarks.has(role)) {
-    parts.push(`in ${[landmark.name, roleLabel(landmark.role)].filter(Boolean).join(' ')} landmark`);
+    parts.push(landmarkPhrase(landmark));
   }
   if (description) parts.push(`description ${description}`);
   return parts.join(', ');
@@ -261,13 +276,38 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
     return entry;
   }
 
-  const reading = snapshot.nodes.filter(node => {
+  const readingNodes = new Set<string>();
+  const firstChildEntry = new Map<string, SnapshotNode>();
+  const textTargets = new Map<string, SnapshotNode>();
+  for (let index = snapshot.nodes.length - 1; index >= 0; index--) {
+    const node = snapshot.nodes[index]!;
     const scope = scopes.get(node.key);
-    return !node.keyboardOnly && !node.ignored && !scope?.hidden && !wrappers.has(node.role)
-      && (node.role !== 'generic' || node.name || node.focusable || node.clickable)
+    if (node.keyboardOnly || scope?.hidden) continue;
+    const child = firstChildEntry.get(node.key);
+    const plainGeneric = node.role === 'generic' && !cleanText(node.name) && !node.focusable
+      && !node.description && !Object.keys(node.states ?? {}).length;
+    const childSpeaks = child?.role === 'StaticText' || ((child?.role === 'image' || child?.role === 'img')
+      && Boolean(child.name || child.description));
+    const speaks = !node.ignored && !wrappers.has(node.role)
+      && (!plainGeneric || (node.clickable && !childSpeaks))
       && (node.role !== 'group' || node.name || node.focusable)
-      && (node.role !== 'StaticText' || (node.name && !scope?.ownsText));
-  }).map(announcement);
+      && (node.role !== 'StaticText' || (cleanText(node.name) && !scope?.ownsText));
+    if (speaks) readingNodes.add(node.key);
+    if (plainGeneric && !node.ignored && node.clickable && child?.role === 'StaticText') textTargets.set(child.key, node);
+    const first = speaks ? node : child;
+    if (node.parent !== undefined && first) firstChildEntry.set(node.parent, first);
+  }
+  const targetEntries = new Map<string, Announcement>();
+  const reading = snapshot.nodes.filter(node => readingNodes.has(node.key)).map(node => {
+    const entry = announcement(node);
+    const target = textTargets.get(node.key);
+    if (!target) return entry;
+    // The text also identifies the click target for the separate Tab observation.
+    const targetEntry = { ...entry, key: target.key, identity: target.identity,
+      ...(target.rectangle && { rectangle: target.rectangle }), ...(target.hint && { hint: cleanText(target.hint) }) };
+    targetEntries.set(target.key, targetEntry);
+    return targetEntry;
+  });
 
   const reached = new Set(snapshot.tab.order);
   const reachedRadios = new Set(snapshot.tab.order.map(key => nodes.get(key)?.radioGroup));
@@ -297,7 +337,7 @@ export function buildTranscript(snapshot: Snapshot): Transcript {
     reading,
     tab: {
       entries: fromKeys(snapshot.tab.order),
-      unreachable: skipped.filter(node => !reachable.has(node)).map(announcement),
+      unreachable: skipped.filter(node => !reachable.has(node)).map(node => targetEntries.get(node.key) ?? announcement(node)),
       ...(widgetMembers.length > 0 && { widgetMembers: widgetMembers.map(announcement) }),
       status: snapshot.tab.status,
       cycle: fromKeys(snapshot.tab.cycle),

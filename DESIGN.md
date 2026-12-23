@@ -1,29 +1,24 @@
 # Spoken Diff
 
-What would someone hear before and after this pull request if they couldn’t see the page?
+## Reading the comparison
 
-## Hierarchy in greyscale
-
-- Lead with the computed change count and the screenshot comparison when the report supplies it.
-- Give “Play the change” the strongest fill. Keep the full-page playback controls beside it.
-- Set the selected speech in large type above each capture. Under each capture, give the full line and label crossed-out words.
-- Finish the comparison with a strip of findings. A stronger rule and a pressed state mark the selection.
-- Use one column on narrow screens, keeping each side’s text with its capture.
+- Lead with measured pixel counts and the number of distinct spoken changes on the open page. Count matching pixels at the same position in the two captures, including pixels outside the overlap as differences.
+- Keep the selected spoken lines above their captures. In the transcript below, label and strike through the words that disappeared. Omit shared landmark context from the selected lines and their audio. Keep the full lines in the report details.
+- Frame both captures at the same scale and position around the selected finding. A single control shows both whole screenshots.
+- Give the finding strip labels that describe what was heard, such as “button to text.” A heavier bottom rule and the pressed state identify the selection.
+- Stack the sides on narrow screens. Keep each caption and transcript with its capture.
 
 ## Colour and contrast
 
-- White `#FFFFFF` for the comparison and controls. Neutral grey `#F2F3F5` for the page ground.
-- Near-black `#171D20` for primary text and `#465257` for secondary text.
-- `#69767B` for functional borders. `#CED5D8` for separators.
-- Deep teal `#006052` identifies the playback action, active speech and selected finding. A word, marker or border also identifies each state.
-- Pale teal `#E8F4F0` backs selected findings. Screenshot outlines pair teal with white so the marks hold against light and dark capture content.
-- The lowest text contrast is 6.67:1, teal on its pale tint. Muted text on the ground is 7.26:1.
-- Functional borders have at least 4.16:1 contrast. The screenshot outline uses two rings with 7.51:1 contrast between them.
-- Forced colours keep a dashed capture outline, a focus outline and a selected border. Playback needs no motion.
+- White `#FFFFFF` for cards, text on dark surfaces and the selected finding rule. Neutral grey `#F3F3F3` for the page ground.
+- Near-black `#191919` for captions and buttons, with `#383838` for hovered buttons and the selected finding. Use `#1A1A1A` for primary text and focus outlines. Use `#DEDEDE` for secondary text in the finding strip.
+- Saturated yellow `#FFCF00` marks active speech with a bar beside the caption and the word “Speaking.” Yellow makes it easy to track the active caption against the near-black strip while both spoken lines stay legible.
+- Secondary text `#515151` against the ground has 7.15:1 contrast. White on the caption has 17.58:1 contrast and yellow on the caption has 11.87:1 contrast.
+- Functional borders `#707070` have at least 4.46:1 contrast. Separators use `#D0D0D0`. The dark and white rings around the selected area have 17.40:1 contrast with each other.
+- Forced colours retain the dashed screenshot outline, focus outline, selected border and speaking marker. Playback adds no movement.
+- The sample shop uses white and neutral greys, blue `#254B86` for its controls and blue shades in the mug drawing. The same styling is applied to both versions of the refactor.
 
 ## Type and space
 
-- System UI at 16 px for controls, body and transcripts, 18 px for the count label, 20–24 px for speech previews, 24 px for the brand and 30–40 px for the result.
-- Use a 4 px spacing step, with 8 and 12 px for related items, 16 and 24 px between sections, and 32 px for larger margins.
-- Move raw findings, full transcripts, example selection, and audio attachment behind disclosures so the comparison is visible first.
-- Remove repeated section headings and trim the unused margins in the example captures so the change strip fits in the recording.
+- Use system fonts. Keep controls and transcript text at 16 px, the count label at 18 px, the caption line at 20 to 24 px and the measured result at 30 to 40 px.
+- Keep report details, example selection and audio attachments behind disclosures.

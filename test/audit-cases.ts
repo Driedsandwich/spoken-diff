@@ -31,6 +31,8 @@ export const inputs = {
   'moved-duplicate-text': compare('<main><p>Help</p><p>Help</p></main>',
     '<main><section><h2>Help</h2><h2>Help</h2></section></main>'),
   'no-id-replace': compare('<button>Proceed</button>', '<a href="/next">Next</a>'),
+  'button-to-text': compare('<main><button id="act">Add to cart</button></main>',
+    '<main><div id="act" onclick="0"><span>Add to cart</span></div></main>'),
   labelledby: compare('<span id="l" hidden>Continue</span><button id="act" aria-labelledby="l"></button>',
     '<span id="l" hidden>Continue</span><button id="act"></button>'),
   title: compare('<button id="act" title="Continue"></button>', '<button id="act"></button>'),

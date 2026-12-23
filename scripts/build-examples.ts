@@ -72,31 +72,30 @@ async function main(): Promise<void> {
   await mkdir(output, { recursive: true });
   const staging = await mkdtemp(join(output, '.build-'));
   try {
-    // Frame the collection heading and product area where the changes occur.
-    const clip = { x: 224, y: 80, width: 832, height: 320 };
-    const screenshots = new Map<Side, string>();
-    const [shop] = await comparePages({ folder: 'sample/before' }, { folder: 'sample/after' }, ['/'],
-      (_, side) => ({
-        onReadingSnapshot: async page => {
-          const png = await page.screenshot({ scale: 'css', clip });
-          screenshots.set(side, png.toString('base64'));
-        },
+    async function buildExample(name: string, prefix: string, audio: boolean): Promise<void> {
+      const screenshots = new Map<Side, string>();
+      const [report] = await comparePages({ folder: `sample/${prefix}before` }, { folder: `sample/${prefix}after` }, ['/'],
+        (_, side) => ({
+          onReadingSnapshot: async page => {
+            const png = await page.screenshot({ scale: 'css' });
+            screenshots.set(side, png.toString('base64'));
+          },
+        }));
+      const beforePng = screenshots.get('before');
+      const afterPng = screenshots.get('after');
+      if (!report || !beforePng || !afterPng || (audio && !report.changes.length)) {
+        throw new Error(`The ${name} comparison did not produce the expected example data.`);
+      }
+      const asset = async (side: Side, png: string) => ({
+        screenshot: { png }, ...(audio && { audio: await buildClip(report, side, staging) }),
+      });
+      const [before, after] = await Promise.all([asset('before', beforePng), asset('after', afterPng)]);
+      await writeFile(join(output, `${name}.json`), JSON.stringify({
+        schemaVersion: 1, pages: [{ ...report, media: { before, after } }],
       }));
-    if (!shop || !shop.changes.length) throw new Error('The shop comparison did not produce findings.');
-    const asset = async (side: Side) => ({
-      screenshot: { png: screenshots.get(side)!, origin: { x: clip.x, y: clip.y } },
-      audio: await buildClip(shop, side, staging),
-    });
-    const [before, after] = await Promise.all([asset('before'), asset('after')]);
-    const screenshotsMatch = before.screenshot.png === after.screenshot.png;
-    const visual = await comparePages({ folder: 'sample/visual-before' }, { folder: 'sample/visual-after' }, ['/']);
-    await Promise.all([
-      writeFile(join(output, 'shop.json'), JSON.stringify({
-        schemaVersion: 1,
-        pages: [{ ...shop, media: { before, after }, ...(screenshotsMatch && { screenshotsMatch }) }],
-      })),
-      writeFile(join(output, 'visual.json'), JSON.stringify({ schemaVersion: 1, pages: visual })),
-    ]);
+    }
+    await buildExample('shop', '', true);
+    await buildExample('visual', 'visual-', false);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

@@ -5,6 +5,7 @@ import { renderAudioScript } from '../core/render.ts';
 import { roleLabel, spokenState, stateKeys } from '../core/transcript.ts';
 import type { Announcement } from '../core/types.ts';
 import type { AnnouncementComparison, LoadInput, PageView, WorkerMessage } from './types.ts';
+import { comparePixels } from './pixels.ts';
 import { validate } from './validate.ts';
 
 function compare(
@@ -74,18 +75,20 @@ export async function loadReport(
   if ('kind' in validated) return send(validated);
   send({ kind: 'progress', progress: 'preparing' });
 
-  const pages = validated.pages.map(({ media = {}, screenshotsMatch, ...report }): PageView => {
+  const pages: PageView[] = [];
+  for (const { media = {}, screenshotsMatch, ...report } of validated.pages) {
     const { before, after, changes } = report;
     const readingReliable = !report.status && !readingUncertain(before) && !readingUncertain(after) && !report.warnings?.length;
     const complete = readingReliable && before.tab.status !== 'limit' && after.tab.status !== 'limit';
     const withComparisonNotes = (text: string) => [...comparisonNotices(report), text].join('\n');
-    const speech = (side: 'before' | 'after') => pageSideAvailable(report, side)
-      ? media[side]?.audio?.transcript ?? withComparisonNotes(renderAudioScript(report[side]))
-      : withComparisonNotes('');
-    return {
+    const speech = (side: 'before' | 'after') => withComparisonNotes(
+      pageSideAvailable(report, side) ? renderAudioScript(report[side]) : '');
+    const pixels = await comparePixels(media.before?.screenshot?.png, media.after?.screenshot?.png);
+    pages.push({
       report,
       screenshotsMatch: screenshotsMatch === true && Boolean(media.before?.screenshot
         && media.before.screenshot.png === media.after?.screenshot?.png),
+      ...(pixels && { pixels }),
       findings: groupFindings(changes),
       announcements: {
         reading: comparisons(before.reading, after.reading, readingReliable),
@@ -98,8 +101,8 @@ export async function loadReport(
         before: speech('before'),
         after: speech('after'),
       },
-    };
-  });
+    });
+  }
   send({
     kind: 'success',
     result: {

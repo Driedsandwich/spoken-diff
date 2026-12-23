@@ -38,6 +38,20 @@ describe('real Chromium accessibility and keyboard capture', () => {
     expect(report?.changes).toEqual([]);
   });
 
+  it.each([
+    ['direct text', 'onclick="0"', 'Add to cart', ['text, Add to cart']],
+    ['nested spans', 'onclick="0"', '<span><span>Add to cart</span></span>', ['text, Add to cart']],
+    ['described image', 'onclick="0"', '<img alt="Mug" aria-description="Ridged">', ['image, Mug, description Ridged']],
+    ['empty click target', 'onclick="0"', '', ['generic element']],
+    ['named generic', 'onclick="0" aria-label="Cart"', 'Visible label', ['generic element, Cart', 'text, Visible label']],
+    ['focusable generic', 'onclick="0" tabindex="0"', 'Add to cart', ['generic element', 'text, Add to cart']],
+  ] as const)('reads a generic wrapper with %s', async (_label, attributes, contents, phrases) => {
+    const report = await capture(`<div id="target" ${attributes}>${contents}</div>`);
+    expect(report.reading.map(entry => entry.phrase)).toEqual(phrases);
+    const targets = attributes.includes('tabindex') ? report.tab.entries : report.tab.unreachable;
+    expect(targets.map(entry => entry.identity.id)).toEqual(['target']);
+  });
+
   it('uses accessible name computation, states, and AX reading context', async () => {
     const report = await capture(`
       <main aria-label="Stock">

@@ -2,48 +2,42 @@ import { changeSegments } from './controller.ts';
 import { element, sideLabels, sides } from './dom.ts';
 import type { Finding } from '../core/group.ts';
 import { pageSideAvailable } from '../core/notices.ts';
+import { comparisonPhrase, roleLabel } from '../core/transcript.ts';
 import type { Announcement, ChangeKind, ScreenshotRectangle } from '../core/types.ts';
 import type { ChangeLines, PageView, Side } from './types.ts';
 
-const changeLabels: Record<ChangeKind, string> = {
-  'name lost': 'Name differs',
-  'name gained': 'Name differs',
-  'name changed': 'Name differs',
-  'role changed': 'Role differs',
-  'description lost': 'Description differs',
-  'description gained': 'Description differs',
-  'description changed': 'Description differs',
-  'heading level changed': 'Heading level differs',
-  'order moved': 'Order differs',
-  'item vanished': 'Entry differs',
-  'item new': 'Entry differs',
-  'state changed': 'State differs',
-  'context changed': 'Context differs',
-  'now unreachable by keyboard': 'Tab reach differs',
-  'focus trap': 'Focus cycle differs',
-  'page added': 'Page presence differs',
-  'page removed': 'Page presence differs',
+const changeLabels: Partial<Record<ChangeKind, string>> = {
+  'item vanished': 'announcement lost',
+  'item new': 'announcement added',
+  'now unreachable by keyboard': 'Tab reach lost',
+  'focus trap': 'focus cycle changed',
 };
 
 function findingTitle(finding: Finding) {
   const part = finding.parts[0]!;
   const name = part.before?.name || part.after?.name || part.before?.hint || part.after?.hint;
-  const kind = part.kind === 'role changed' && part.before?.role === 'button' ? 'Button role differs'
-    : part.kind === 'name lost' && part.before?.role === 'image' ? 'Image description differs' : changeLabels[part.kind];
+  let kind = changeLabels[part.kind] ?? part.kind;
+  if (part.kind === 'role changed' && part.before && part.after) {
+    kind = `${roleLabel(part.before.role)} to ${roleLabel(part.after.role)}`;
+  } else if (part.kind === 'heading level changed' && part.before?.level !== undefined && part.after?.level !== undefined) {
+    kind = `heading level ${part.before.level} to ${part.after.level}`;
+  } else if (part.kind === 'name lost' && ['image', 'img'].includes(part.before?.role ?? '')) {
+    kind = 'description lost';
+  }
   return {
-    name: name || part.before?.phrase || part.after?.phrase || changeLabels[part.kind],
+    name: name || part.before?.phrase || part.after?.phrase || kind,
     kind,
   };
 }
 
-function makeCapture(page: PageView, side: Side) {
+function makeCapture(page: PageView, side: Side, refresh: () => void) {
   const figure = element('figure');
   figure.className = 'capture';
   const screenshot = page.media[side]?.screenshot;
   if (!pageSideAvailable(page.report, side) || !screenshot) {
     figure.append(element('p', pageSideAvailable(page.report, side)
       ? `No ${side} screenshot is included in this report.` : `${sideLabels[side]} page unavailable.`));
-    return { figure, outline: (_rectangle?: ScreenshotRectangle) => {} };
+    return { figure, frame: undefined, place: (_bounds?: ScreenshotRectangle, _crop?: ScreenshotRectangle) => {} };
   }
   const image = element('img');
   image.alt = `Screenshot of the ${side} page`;
@@ -51,14 +45,21 @@ function makeCapture(page: PageView, side: Side) {
   marker.className = 'capture-outline';
   marker.setAttribute('aria-hidden', 'true');
   marker.hidden = true;
-  let bounds: ScreenshotRectangle | undefined;
-  function place(): void {
-    const width = image.naturalWidth;
-    const height = image.naturalHeight;
+  const origin = screenshot.origin ?? { x: 0, y: 0 };
+  const frame = () => image.naturalWidth
+    ? { ...origin, width: image.naturalWidth, height: image.naturalHeight } : undefined;
+  function place(bounds?: ScreenshotRectangle, crop = frame()): void {
+    const full = frame();
     marker.hidden = true;
-    if (!bounds || !width || !height) return;
-    const x = bounds.x - (screenshot?.origin?.x ?? 0);
-    const y = bounds.y - (screenshot?.origin?.y ?? 0);
+    if (!full || !crop) return;
+    const { width, height } = crop;
+    figure.style.aspectRatio = `${width} / ${height}`;
+    image.style.width = `${full.width / width * 100}%`;
+    image.style.left = `${(full.x - crop.x) / width * 100}%`;
+    image.style.top = `${(full.y - crop.y) / height * 100}%`;
+    if (!bounds) return;
+    const x = bounds.x - crop.x;
+    const y = bounds.y - crop.y;
     const left = Math.max(0, x);
     const top = Math.max(0, y);
     const right = Math.min(width, x + bounds.width);
@@ -70,16 +71,17 @@ function makeCapture(page: PageView, side: Side) {
     marker.style.height = `${(bottom - top) / height * 100}%`;
     marker.hidden = false;
   }
-  image.addEventListener('load', place);
+  image.addEventListener('load', refresh);
   image.addEventListener('error', () => {
     figure.replaceChildren(element('p', 'This screenshot could not be displayed. Download the report again or open another report.'));
+    refresh();
   }, { once: true });
   image.src = `data:image/png;base64,${screenshot.png}`;
   figure.append(image, marker);
-  return { figure, outline: (rectangle?: ScreenshotRectangle) => { bounds = rectangle; place(); } };
+  return { figure, frame, place };
 }
 
-function makeSide(page: PageView, side: Side) {
+function makeSide(page: PageView, side: Side, refresh: () => void) {
   const article = element('section');
   article.className = 'comparison-side';
   const lead = element('div');
@@ -87,18 +89,40 @@ function makeSide(page: PageView, side: Side) {
   const heading = element('h4', sideLabels[side]);
   heading.id = `${side}-comparison-heading`;
   article.setAttribute('aria-labelledby', heading.id);
-  const playing = element('span', 'Playing');
+  const playing = element('span', 'Speaking');
   playing.className = 'playing-marker';
   playing.setAttribute('aria-hidden', 'true');
   playing.hidden = true;
   const line = element('p');
   line.className = 'preview-line';
   lead.append(heading, playing, line);
-  const { figure, outline } = makeCapture(page, side);
+  const capture = makeCapture(page, side, refresh);
   const transcript = element('div');
   transcript.className = 'line-transcript';
-  article.append(lead, figure, transcript);
-  return { article, playing, line, transcript, outline };
+  article.append(lead, capture.figure, transcript);
+  return { article, playing, line, transcript, capture };
+}
+
+function sharedCrop(before?: ScreenshotRectangle, after?: ScreenshotRectangle,
+  ...targets: (ScreenshotRectangle | undefined)[]): ScreenshotRectangle | undefined {
+  const boxes = targets.filter(box => box !== undefined);
+  if (!before || !after || !boxes.length || before.width !== after.width || before.height !== after.height
+    || before.x !== after.x || before.y !== after.y) return;
+  const left = Math.min(...boxes.map(box => box.x));
+  const top = Math.min(...boxes.map(box => box.y));
+  const right = Math.max(...boxes.map(box => box.x + box.width));
+  const bottom = Math.max(...boxes.map(box => box.y + box.height));
+  const aspect = 2.95;
+  const width = Math.min(before.width, Math.max(536, right - left + 96, (bottom - top + 48) * aspect));
+  const height = Math.min(before.height, width / aspect);
+  if (width === before.width && height === before.height) return;
+  const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(value, maximum));
+  // Leave more of the surrounding content visible above and to the left of the mark.
+  const x = clamp(clamp((left + right) / 2 - width * .62, right - width + 12, left - 12),
+    before.x, before.x + before.width - width);
+  const y = clamp(clamp((top + bottom) / 2 - height * .77, bottom - height + 12, top - 12),
+    before.y, before.y + before.height - height);
+  return { x, y, width, height };
 }
 
 function wordKey(token: string): string {
@@ -150,12 +174,31 @@ export function makeComparison(page: PageView, onSelect: () => void) {
   selectionStatus.setAttribute('role', 'status');
   selectionStatus.setAttribute('aria-atomic', 'true');
 
-  const panels = { before: makeSide(page, 'before'), after: makeSide(page, 'after') };
+  const view = element('div');
+  view.className = 'capture-controls';
+  const zoom = element('button', 'Show whole screenshots');
+  zoom.type = 'button';
+  view.append(zoom);
+  view.hidden = true;
+  const bounds: Partial<Record<Side, ScreenshotRectangle | undefined>> = {};
+  let whole = false;
+  const panels = { before: makeSide(page, 'before', refresh), after: makeSide(page, 'after', refresh) };
   comparison.append(panels.before.article, panels.after.article);
   const empty = 'nothing announced';
   let selected: HTMLButtonElement | undefined;
   let lines: ChangeLines = { before: null, after: null };
   let playable = false;
+
+  function refresh(): void {
+    const crop = sharedCrop(panels.before.capture.frame?.(), panels.after.capture.frame?.(), bounds.before, bounds.after);
+    view.hidden = !crop;
+    zoom.textContent = whole ? 'Show selected area' : 'Show whole screenshots';
+    for (const side of sides) panels[side].capture.place(bounds[side], whole ? undefined : crop);
+  }
+  zoom.addEventListener('click', () => {
+    whole = !whole;
+    refresh();
+  });
 
   function select(finding: Finding, button: HTMLButtonElement, name: string): void {
     selected?.setAttribute('aria-pressed', 'false');
@@ -169,7 +212,11 @@ export function makeComparison(page: PageView, onSelect: () => void) {
         : node;
     }
     const entries = { before: entry('before'), after: entry('after') };
-    lines = { before: entries.before ?? null, after: entries.after ?? null };
+    const { before: left, after: right } = entries;
+    lines = {
+      before: left ? { key: left.key, phrase: comparisonPhrase(left, right) } : null,
+      after: right ? { key: right.key, phrase: comparisonPhrase(right, left) } : null,
+    };
     playable = changeSegments(page, lines).length > 0;
     const before = lines.before?.phrase || empty;
     const after = lines.after?.phrase || empty;
@@ -177,10 +224,11 @@ export function makeComparison(page: PageView, onSelect: () => void) {
       const panel = panels[side];
       const phrase = side === 'before' ? before : after;
       panel.line.textContent = phrase;
-      panel.outline(entries[side]?.rectangle ?? change[side]?.rectangle);
+      bounds[side] = entries[side]?.rectangle ?? change[side]?.rectangle;
       if (side === 'before' && lines.before?.phrase) showBefore(panel.transcript, before, lines.after?.phrase ?? '');
       else panel.transcript.replaceChildren(element('p', phrase));
     }
+    refresh();
     selectionStatus.textContent = `${name}. Before: ${before}. After: ${after}.`;
   }
 
@@ -208,7 +256,7 @@ export function makeComparison(page: PageView, onSelect: () => void) {
   comparison.classList.toggle('captures-only', !selected);
   strip.hidden = !selected;
   return {
-    content: [comparison, strip, selectionStatus],
+    content: [comparison, view, strip, selectionStatus],
     selectedLines: () => lines,
     canPlay: () => playable,
     setPlaying: (side: Side | undefined) => {

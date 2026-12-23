@@ -88,16 +88,19 @@ function showPage(page: PageView): void {
   heading.textContent = raw.page;
   heading.hidden = raw.page === '/';
   const visual = byId('visual-result');
-  visual.hidden = !page.screenshotsMatch;
-  if (page.screenshotsMatch) {
-    const speechDiffers = raw.changes.some(change => change.sequence === 'reading'
-      && change.before?.phrase !== change.after?.phrase);
-    visual.textContent = speechDiffers ? 'Same screenshots. Different speech.' : 'Screenshots match';
+  visual.hidden = !page.pixels;
+  if (page.pixels) {
+    const { matching, different } = page.pixels;
+    const match = `${matching.toLocaleString('en-US')} ${matching === 1 ? 'pixel matches' : 'pixels match'}`;
+    visual.textContent = different
+      ? `${different.toLocaleString('en-US')} ${different === 1 ? 'pixel differs' : 'pixels differ'}. ${match}.`
+      : match;
   }
+  const spoken = page.findings.filter(finding => finding.parts.some(change => change.sequence === 'reading'
+    && (change.kind === 'order moved' || change.before?.phrase !== change.after?.phrase))).length;
   byId('page-result').hidden = raw.status === 'failed';
-  byId('finding-count').textContent = String(page.findings.length);
-  byId('finding-unit').textContent = page.findings.length === 0 ? 'changes found'
-    : page.findings.length === 1 ? 'accessibility change' : 'accessibility changes';
+  byId('finding-count').textContent = String(spoken);
+  byId('finding-unit').textContent = spoken === 1 ? 'spoken change' : 'spoken changes';
 
   comparison = makeComparison(page, () => {
     const state = app.getState();

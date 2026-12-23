@@ -272,6 +272,8 @@ it('reports a button replaced by a plain div once per sequence', async () => {
   expect(replaced.map(change => [change.sequence, change.kind])).toEqual([
     ['reading', 'role changed'], ['tab', 'now unreachable by keyboard'],
   ]);
+  expect(replaced[0]).toMatchObject({ before: { phrase: 'button, One' }, after: { phrase: 'text, One' },
+    sentence: '“One” is now announced as text instead of button.' });
   const unnamed = await changes('<button aria-label="Close">x</button>', '<button></button>');
   expect(unnamed.some(change => change.kind === 'name lost')).toBe(true);
 });

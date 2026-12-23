@@ -266,16 +266,6 @@ function compareSequence(
   const coveredByLabel = (entry: Announcement, matched: Set<string>, renamed: Set<string>) =>
     entry.labelFor && (!matched.has(entry.labelFor) || renamed.has(entry.labelFor));
 
-  // A control replaced by a generic wrapper is still heard as the text directly inside it.
-  const wrapperText = (pair: Pair): number | undefined => {
-    const left = before[pair.before]!;
-    const right = after[pair.after]!;
-    const next = after[pair.after + 1];
-    return sequence === 'reading' && left.name && !right.name && right.role === 'generic'
-      && next?.role === 'StaticText' && next.name === left.name && !usedAfter.has(pair.after + 1) ? pair.after + 1 : undefined;
-  };
-  const stillHeard = new Set(pairs.map(wrapperText).filter(index => index !== undefined));
-
   pairs.forEach((pair, index) => {
     const left = before[pair.before]!;
     const right = after[pair.after]!;
@@ -285,8 +275,7 @@ function compareSequence(
     const duplicatesRename = left.labelFor && right.labelFor && readingKeys.get(left.labelFor) === right.labelFor
       && renamedBefore.has(left.labelFor);
     if (left.name !== right.name && !duplicatesRename) {
-      if (wrapperText(pair) !== undefined) { /* The role change below reports it. */ }
-      else if (!right.name) add('name lost', 'high', `${subject(left)} is now announced without a name.`);
+      if (!right.name) add('name lost', 'high', `${subject(left)} is now announced without a name.`);
       else if (!left.name) add('name gained', 'info', `${subject(left)} is now named ${subject(right)}.`);
       else add('name changed', 'medium', `${subject(left)} is now announced as ${subject(right)}.`);
     }
@@ -340,7 +329,7 @@ function compareSequence(
     }
   });
   after.forEach((entry, index) => {
-    if (!usedAfter.has(index) && !stillHeard.has(index) && !coveredByOwner(entry, matchedRight, afterStops)
+    if (!usedAfter.has(index) && !coveredByOwner(entry, matchedRight, afterStops)
       && !coveredByLabel(entry, matchedRight, renamedAfter)) {
       changes.push({ kind: 'item new', severity: 'info', sequence,
         after: entry, sentence: `${label(entry, rightContents)} is now heard in ${order}.` });
