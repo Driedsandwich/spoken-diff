@@ -37,7 +37,8 @@ export class EspeakNgProvider implements SpeechProvider {
 
   synthesize(text: string, destination: string): Promise<void> {
     const path = resolve(destination);
-    return verifyAudio(this.name, ['-b', '1', '-w', path, '--stdin'], path, text);
+    // At the default speed the role is easily missed. Slower speech with a gap between words keeps it audible.
+    return verifyAudio(this.name, ['-b', '1', '-s', '130', '-g', '6', '-w', path, '--stdin'], path, text);
   }
 }
 

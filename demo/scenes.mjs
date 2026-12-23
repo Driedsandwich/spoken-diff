@@ -65,12 +65,7 @@ export default {
     const { at } = clock(a, timing);
     await a.click('#play-change');
     await a.zoom('.comparison', 1.08);
-    await at(4.6);
-    await a.unzoom();
-    await at(5.6);
-    await a.click('#play-change');
-    await a.zoom('.comparison', 1.10);
-    await at(9.4);
+    await at(6.6);
     await a.unzoom();
   },
 
@@ -88,7 +83,7 @@ export default {
       if (!contentType) return route.abort();
       await route.fulfill({ path: resolve(a.root, 'sample/after', asset), contentType });
     });
-    await sentence(1, .6);
+    await sentence(1, -1.1);
     await a.page.goto(new URL('index.html', sample).href, { waitUntil: 'load' });
     await a.app();
     await a.click('#add');

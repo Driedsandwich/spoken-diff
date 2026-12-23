@@ -22,15 +22,15 @@
   "id": "S02",
   "title": "The voice changes and the picture does not",
   "voice": 0,
-  "seconds": 10.3,
+  "seconds": 7.4,
   "text": ""
  },
  {
   "id": "S03",
   "title": "A button became plain text",
-  "voice": 10.45,
-  "seconds": 11.85,
-  "text": "Someone replaced the button with a styled div. Clicking still works. The spoken word button is gone, and the Tab key skips it. Comparing the two pictures would not show it.",
+  "voice": 11.29,
+  "seconds": 12.69,
+  "text": "Someone replaced the button with a styled div. In the new version, clicking still works. The spoken word button is gone, and the Tab key skips it. Comparing the two pictures would not show it.",
   "sentences": [
    {
     "text": "Someone replaced the button with a styled div.",
@@ -38,19 +38,19 @@
     "t1": 2.33
    },
    {
-    "text": "Clicking still works.",
+    "text": "In the new version, clicking still works.",
     "t0": 2.65,
-    "t1": 3.97
+    "t1": 4.8
    },
    {
     "text": "The spoken word button is gone, and the Tab key skips it.",
-    "t0": 4.29,
-    "t1": 7.53
+    "t0": 5.12,
+    "t1": 8.36
    },
    {
     "text": "Comparing the two pictures would not show it.",
-    "t0": 7.85,
-    "t1": 10.13
+    "t0": 8.68,
+    "t1": 10.97
    }
   ]
  },
@@ -101,7 +101,7 @@
   "id": "S06",
   "title": "The speech is an approximation",
   "voice": 14.53,
-  "seconds": 20.0,
+  "seconds": 21.2,
   "text": "This is not a real screen reader. NVDA, JAWS and VoiceOver will say it differently. No screen reader user has tried it yet, and it does not replace testing with disabled people. It lets a reviewer hear that something changed.",
   "sentences": [
    {

@@ -56,7 +56,7 @@ async function buildClip(page: PageReport, side: Side, staging: string): Promise
   await writeFile(rawPath, Buffer.concat(chunks));
   await exec('ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
     '-f', 's16le', '-ar', String(sampleRate), '-ac', '1', '-i', rawPath,
-    '-c:a', 'libmp3lame', '-ar', '16000', '-b:a', '16k', mp3Path], { timeout: 30_000 });
+    '-c:a', 'libmp3lame', '-ar', '22050', '-b:a', '48k', mp3Path], { timeout: 30_000 });
   return {
     mp3: (await readFile(mp3Path)).toString('base64'),
     transcript: script.map(line => line.text).join('\n'),
