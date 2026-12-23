@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob: data:; img-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>Spoken Diff</title>
+  <meta name="description" content="Hear how a code change alters what a screen reader would say, even when the page looks the same.">
+  <meta property="og:title" content="Spoken Diff">
+  <meta property="og:description" content="Hear how a code change alters what a screen reader would say, even when the page looks the same.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://driedsandwich.github.io/spoken-diff/">
+  <meta property="og:image" content="https://driedsandwich.github.io/spoken-diff/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="module" crossorigin src="./assets/index-D8Id6aMN.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dw651XrH.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-layout">
+      <div class="identity">
+        <h1>Spoken Diff</h1>
+        <p>Compare what the browser announces before and after a pull request.</p>
+      </div>
+      <details class="report-input">
+        <summary>Open report</summary>
+        <div class="input-options">
+          <label for="report-file">Report file</label>
+          <p id="report-help">Choose or drop a comparison report.json from the command line or Action. Nothing is uploaded.</p>
+          <input type="file" id="report-file" accept=".json,application/json" aria-describedby="report-help">
+          <fieldset id="examples"><legend>Examples</legend></fieldset>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main class="shell">
+    <p id="status" role="status" aria-atomic="true"></p>
+    <button type="button" id="cancel" hidden>Cancel loading</button>
+    <section id="report" aria-labelledby="report-heading" hidden>
+      <div class="overview">
+        <div>
+          <h2 id="report-heading"></h2>
+          <h3 id="page-heading"></h3>
+          <h3 id="visual-result" hidden></h3>
+        </div>
+        <p class="result" id="page-result"><strong id="finding-count"></strong> <span id="finding-unit"></span></p>
+      </div>
+      <div id="page-choice">
+        <label for="page">Report page</label>
+        <select id="page"></select>
+      </div>
+
+      <fieldset class="player">
+        <legend class="sr-only">Audio playback</legend>
+        <div class="player-controls">
+          <button type="button" id="play-change" class="primary" aria-describedby="speech-note"><span class="play-mark" aria-hidden="true"></span>Play the change</button>
+          <button type="button" id="stop">Stop</button>
+          <div class="page-controls" role="group" aria-label="Full-page audio">
+            <span aria-hidden="true">Full page</span>
+            <button type="button" id="play-before">Play before</button>
+            <button type="button" id="play-after">Play after</button>
+          </div>
+        </div>
+        <p class="speech-note" id="speech-note">This approximate speech uses browser accessibility data. Screen readers sound different.</p>
+        <p id="playback" role="status" aria-atomic="true"></p>
+        <p id="line-audio-note" hidden>Line audio is unavailable for this change.</p>
+      </fieldset>
+
+      <div id="page-content"></div>
+
+      <details id="audio-settings" class="report-detail">
+        <summary>Audio attachments</summary>
+        <div id="audio-before-choice">
+          <label for="audio-before">Attach before audio</label>
+          <input id="audio-before" type="file" accept=".mp3,.wav,.aif,.aiff">
+          <span id="audio-before-name"></span>
+        </div>
+        <div id="audio-after-choice">
+          <label for="audio-after">Attach after audio</label>
+          <input id="audio-after" type="file" accept=".mp3,.wav,.aif,.aiff">
+          <span id="audio-after-name"></span>
+        </div>
+      </details>
+    </section>
+    <noscript>Enable JavaScript to open reports on this page.</noscript>
+  </main>
+</body>
+</html>
