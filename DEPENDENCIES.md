@@ -24,7 +24,7 @@ Use the full npm install for capture. Playwright installs Chromium separately. T
 | `@types/node` | MIT | Node declarations |
 | `vitest` | MIT | Unit, integration, and smoke test runner |
 | FFmpeg with `libmp3lame` | FFmpeg build-dependent LGPL or GPL, LAME LGPL | Encodes the bundled speech clips |
-| `actions/setup-node` | MIT | Sets up Node 22 in the workflows |
+| `actions/setup-node` | MIT | Sets up Node 22 in the Action |
 | `actions/upload-artifact` | MIT | Stores Action reports and clips |
 
 The lockfile records the JavaScript dependencies. Playwright is installed as a development dependency, including when running capture in CI. Building the viewer also needs eSpeak NG and full FFmpeg. The deployed viewer consists of static, bundled assets and uses browser APIs.

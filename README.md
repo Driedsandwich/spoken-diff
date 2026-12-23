@@ -1,5 +1,11 @@
 # Spoken Diff
 
+Two identical screenshots. Hear what changed between them.
+
+**Try it in your browser: https://driedsandwich.github.io/spoken-diff/** (no account, nothing to install)
+
+Built during GenHacks 2026.
+
 Compare what Chromium exposes to a screen reader before and after a web change. Spoken Diff records estimated announcements in reading order, presses Tab to observe keyboard navigation, and reports changes in text. It can also synthesize the two transcripts into local audio files.
 
 ## Get started
