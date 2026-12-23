@@ -47,7 +47,7 @@ const api = {
   async setCard(selector, html) { await cardPage.locator(selector).evaluate((n, h) => { n.innerHTML = h; }, html); },
   async app() { current = page; },
   // Really run a command in the repo and show it. keep(line) selects the output lines to show.
-  async terminal(command, {keep = () => true, max = 16, fontSize = 20, type = true} = {}) {
+  async terminal(command, {keep = () => true, max = 16, fontSize = 20, type = true, exit = true} = {}) {
     const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const prompt = esc('$ ' + command);
     await api.card(`<pre style="background:#111;color:#f4f4f4;padding:28px;min-height:540px;font-size:${fontSize}px;line-height:1.28" id="t">${type ? '$ ' : prompt}</pre>`);
@@ -68,7 +68,7 @@ const api = {
     }
     const {output, code} = await run;
     const lines = output.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(line => line.trim() && !line.startsWith('> ')).filter(keep).slice(0, max);
-    await api.setCard('#t', esc(['$ ' + command, '', ...lines, '', `exit code ${code}`].join('\n')));
+    await api.setCard('#t', esc(['$ ' + command, '', ...lines, ...(exit ? ['', `exit code ${code}`] : [])].join('\n')));
     return {output, code};
   },
 };
