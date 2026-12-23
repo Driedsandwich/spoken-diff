@@ -1,0 +1,129 @@
+[
+ {
+  "id": "S01",
+  "title": "The two pictures match",
+  "voice": 6.51,
+  "seconds": 7.91,
+  "text": "These two screenshots match in every pixel. Now listen to the same button, before and after the edit.",
+  "sentences": [
+   {
+    "text": "These two screenshots match in every pixel.",
+    "t0": 0.0,
+    "t1": 2.62
+   },
+   {
+    "text": "Now listen to the same button, before and after the edit.",
+    "t0": 2.94,
+    "t1": 6.19
+   }
+  ]
+ },
+ {
+  "id": "S02",
+  "title": "The voice changes and the picture does not",
+  "voice": 0,
+  "seconds": 14.0,
+  "text": ""
+ },
+ {
+  "id": "S03",
+  "title": "A button became plain text",
+  "voice": 10.84,
+  "seconds": 12.24,
+  "text": "Someone replaced the button with a styled div. A mouse still works. The word button is gone, and the Tab key no longer stops there. In a normal review, nobody would see it.",
+  "sentences": [
+   {
+    "text": "Someone replaced the button with a styled div.",
+    "t0": 0.0,
+    "t1": 2.33
+   },
+   {
+    "text": "A mouse still works.",
+    "t0": 2.65,
+    "t1": 3.86
+   },
+   {
+    "text": "The word button is gone, and the Tab key no longer stops there.",
+    "t0": 4.18,
+    "t1": 7.72
+   },
+   {
+    "text": "In a normal review, nobody would see it.",
+    "t0": 8.04,
+    "t1": 10.52
+   }
+  ]
+ },
+ {
+  "id": "S04",
+  "title": "One edit, five changes in speech",
+  "voice": 15.4,
+  "seconds": 16.8,
+  "text": "The tool opens both versions in Chromium, reads what the browser gives to assistive technology, and presses Tab through the page. Here it lists five changes. An image and a field lost their names, and a heading moved down two levels.",
+  "sentences": [
+   {
+    "text": "The tool opens both versions in Chromium, reads what the browser gives to assistive technology, and presses Tab through the page.",
+    "t0": 0.0,
+    "t1": 8.34
+   },
+   {
+    "text": "Here it lists five changes.",
+    "t0": 8.66,
+    "t1": 10.35
+   },
+   {
+    "text": "An image and a field lost their names, and a heading moved down two levels.",
+    "t0": 10.67,
+    "t1": 15.08
+   }
+  ]
+ },
+ {
+  "id": "S05",
+  "title": "It runs where the review happens",
+  "voice": 12.57,
+  "seconds": 13.97,
+  "text": "It runs from the command line and prints JSON, so a coding agent can check its own edit. If a page fails to load or a script was blocked, the report says so instead of saying nothing changed.",
+  "sentences": [
+   {
+    "text": "It runs from the command line and prints JSON, so a coding agent can check its own edit.",
+    "t0": 0.0,
+    "t1": 5.55
+   },
+   {
+    "text": "If a page fails to load or a script was blocked, the report says so instead of saying nothing changed.",
+    "t0": 5.87,
+    "t1": 12.25
+   }
+  ]
+ },
+ {
+  "id": "S06",
+  "title": "The speech is an approximation",
+  "voice": 14.53,
+  "seconds": 15.93,
+  "text": "This is not a real screen reader. NVDA, JAWS and VoiceOver will say it differently. No screen reader user has tried it yet, and it does not replace testing with disabled people. It lets a reviewer hear that something changed.",
+  "sentences": [
+   {
+    "text": "This is not a real screen reader.",
+    "t0": 0.0,
+    "t1": 1.98
+   },
+   {
+    "text": "NVDA, JAWS and VoiceOver will say it differently.",
+    "t0": 2.3,
+    "t1": 5.76
+   },
+   {
+    "text": "No screen reader user has tried it yet, and it does not replace testing with disabled people.",
+    "t0": 6.08,
+    "t1": 11.67
+   },
+   {
+    "text": "It lets a reviewer hear that something changed.",
+    "t0": 11.99,
+    "t1": 14.21
+   }
+  ]
+ }
+]
