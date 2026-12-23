@@ -69,3 +69,7 @@ In two CLI runs the shop page took 2,830 ms and 2,645 ms, including the two capt
 - **opens the built viewer under a subfolder and works without requests after load** also checks failed-page notes, capture time, and the resource warning in the viewer and speech text. The original shop findings, screenshots, audio, file input, and offline checks remain.
 
 [REVIEW.md](REVIEW.md) records the earlier round's fixtures and observations.
+
+## Sample shop page: seven findings, five spoken changes
+
+The command line reports seven raw findings for the sample shop page: two lost names (the mug image and the Quantity field), one heading that moved from level 2 to level 4, two buttons announced as text, and the same two buttons no longer reached by Tab. The page groups the role and Tab findings for each button, so it lists five spoken changes.

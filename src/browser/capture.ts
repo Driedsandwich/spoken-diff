@@ -253,9 +253,9 @@ async function capture(
   await session.send('Accessibility.enable');
   const { frameTree } = await session.send('Page.getFrameTree');
   const { executionContextId } = await session.send('Page.createIsolatedWorld', {
-    frameId: frameTree.frame.id, worldName: 'hear-the-pr',
+    frameId: frameTree.frame.id, worldName: 'spoken-diff',
   });
-  const objectGroup = 'hear-the-pr';
+  const objectGroup = 'spoken-diff';
   async function evaluate(expression: string) {
     const result = await session.send('Runtime.evaluate', { expression, contextId: executionContextId, objectGroup });
     if (result.exceptionDetails) throw new Error('Chromium could not inspect the current document.');

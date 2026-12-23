@@ -24,7 +24,7 @@ async function capture(): Promise<void> {
   if (!pages.length) throw new Error('Supply at least one page path.');
   for (const page of pages) pageURL(new URL('http://127.0.0.1/'), page);
   const reports = await comparePages(inputSite('BEFORE'), inputSite('AFTER'), pages);
-  const directory = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'hear-the-pr-'));
+  const directory = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'spoken-diff-'));
   const audio = await writeReport(directory, reports, true);
   const failed = reports.some(report => report.status === 'failed');
   await appendFile(required('GITHUB_OUTPUT'), `directory=${directory}\nname=${basename(directory)}\naudio=${audio}\nfailed=${failed}\n`);

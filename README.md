@@ -1,6 +1,6 @@
-# Hear the PR
+# Spoken Diff
 
-Compare what Chromium exposes to a screen reader before and after a web change. Hear the PR records estimated announcements in reading order, presses Tab to observe keyboard navigation, and reports changes in text. It can also synthesize the two transcripts into local audio files.
+Compare what Chromium exposes to a screen reader before and after a web change. Spoken Diff records estimated announcements in reading order, presses Tab to observe keyboard navigation, and reports changes in text. It can also synthesize the two transcripts into local audio files.
 
 ## Get started
 

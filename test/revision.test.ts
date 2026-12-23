@@ -251,7 +251,7 @@ it('12 clears the previous run’s clips and keeps unrelated output', async () =
 }));
 
 it('13 updates only the marked comment by the authenticated author', async () => {
-  const marker = '<!-- hear-the-pr:comparison -->';
+  const marker = '<!-- spoken-diff:comparison -->';
   const request = vi.fn<typeof fetch>(async (url, init) => {
     if (String(url).endsWith('/user')) return Response.json({ login: 'preview-bot' });
     if (init?.method === 'GET') return Response.json([

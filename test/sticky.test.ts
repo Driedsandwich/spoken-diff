@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { updateSticky } from '../src/sticky.ts';
 
 const base = { apiURL: 'http://127.0.0.1', repository: 'example/shop', pull: 25, token: 'dummy', body: 'Comparison' };
-const marker = '<!-- hear-the-pr:comparison -->';
+const marker = '<!-- spoken-diff:comparison -->';
 
 describe('sticky report publishing', () => {
   it('creates one marked comment on the first run and edits it on the next run', async () => {

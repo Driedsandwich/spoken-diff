@@ -1,4 +1,4 @@
-const marker = '<!-- hear-the-pr:comparison -->';
+const marker = '<!-- spoken-diff:comparison -->';
 
 interface Comment {
   id: number;
