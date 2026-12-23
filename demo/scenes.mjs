@@ -9,8 +9,20 @@ const reportDirectory = 'demo/out/cli';
 const compareCommand = [
   'node src/cli.ts compare \\',
   '  --before-folder sample/before --after-folder sample/after \\',
-  `  --page / --page /missing --json --output ${reportDirectory}`,
+  `  --page / --page /missing --json --output ${reportDirectory} |`,
+  `  jq '.pages[0].changes[] | select(.before.name == "Add to cart")`,
+  `    | {kind, before: .before.phrase, after: .after.phrase}'`,
 ].join('\n');
+
+// The line under each page reads the page's own focus, so it cannot disagree with the browser.
+const stagePage = `<!doctype html><meta charset="utf-8"><title>Sample shop</title>
+<style>body{margin:0;padding:22px 24px;display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;font:600 25px system-ui;color:#141a1f;background:#eef0f1}
+iframe{width:100%;height:470px;border:2px solid #141a1f;box-sizing:border-box;background:#fff}p{margin:0;min-height:34px}b{font-weight:750}</style>
+<span>Before</span><span>After</span>
+<iframe id="before" src="before/index.html"></iframe><iframe id="after" src="after/index.html"></iframe>
+<p>Keyboard focus: <b id="before-focus">none</b></p><p>Keyboard focus: <b id="after-focus">none</b></p>
+<script>setInterval(()=>{for(const id of ['before','after']){const d=document.getElementById(id).contentDocument;const e=d.activeElement;
+const on=e&&e!==d.body;document.getElementById(id+'-focus').textContent=!on?'none':e.id==='quantity'?'Quantity':e.textContent.trim();}},50)</script>`;
 
 function clock(a, timing) {
   const start = performance.now();
@@ -74,35 +86,37 @@ export default {
     const source = await a.terminal(sourceCommand, { fontSize: 29, type: false });
     if (source.code !== 0) throw new Error(`Shop source lookup failed: ${source.output}`);
 
-    // Serve the checked-in sample HTML and its image through the existing viewer origin.
-    const sample = new URL('demo-sample/', a.url);
-    const assets = new Map([['index.html', 'text/html'], ['mug.png', 'image/png']]);
-    await a.page.route(`${sample.href}*`, async route => {
-      const asset = new URL(route.request().url()).pathname.split('/').pop();
-      const contentType = assets.get(asset);
-      if (!contentType) return route.abort();
-      await route.fulfill({ path: resolve(a.root, 'sample/after', asset), contentType });
+    // Show both checked-in sample pages side by side, and press the real Tab key in each.
+    const stage = new URL('demo-sample/', a.url).href;
+    await a.page.route(`${stage}**`, async route => {
+      const parts = new URL(route.request().url()).pathname.split('/').slice(2);
+      if (parts[0] === 'stage') return route.fulfill({ contentType: 'text/html', body: stagePage });
+      if (!['before', 'after'].includes(parts[0]) || !['index.html', 'mug.png'].includes(parts[1])) return route.abort();
+      return route.fulfill({
+        path: resolve(a.root, 'sample', parts[0], parts[1]),
+        contentType: parts[1] === 'mug.png' ? 'image/png' : 'text/html',
+      });
     });
-    await sentence(1, -1.1);
-    await a.page.goto(new URL('index.html', sample).href, { waitUntil: 'load' });
+    await sentence(1, .3);
+    await a.page.goto(`${stage}stage`, { waitUntil: 'load' });
     await a.app();
-    await a.click('#add');
-    const status = a.page.getByText('Mug added.', { exact: true });
-    await status.waitFor();
-    await a.zoom('article', 1.47);
+    const before = a.page.frameLocator('#before');
+    const after = a.page.frameLocator('#after');
+    await sentence(1, -.9);
+    await after.locator('#add').click();
+    await after.getByText('Mug added.', { exact: true }).waitFor();
 
     await sentence(2);
-    await openShop(a);
-    await summary(a, /^Report details$/).click();
-    const grouped = summary(a, /^Grouped findings/);
-    await grouped.click();
-    const addFinding = grouped.locator('..').locator('ol > li').filter({ hasText: /role changed.*Add to cart/ });
-    await a.scroll(addFinding, 105);
-    await zoomLeft(a, addFinding, 1.47, 790);
+    await before.locator('#quantity').focus();
+    await sentence(2, -.8);
+    await a.page.keyboard.press('Tab');
+    await sentence(2, -1.6);
+    await after.locator('#quantity').focus();
+    await sentence(2, -2.4);
+    await a.page.keyboard.press('Tab');
 
-    await sentence(3, .8);
-    await a.unzoom();
-    await a.top();
+    await sentence(3, .1);
+    await openShop(a);
     await a.zoom('.comparison', 1.08);
   },
 
@@ -150,19 +164,8 @@ export default {
 
   async S05(a, timing) {
     const { at, sentence } = clock(a, timing);
-    const shown = new Set();
-    const cli = await a.terminal(compareCommand, {
-      fontSize: 31,
-      type: false,
-      keep(line) {
-        const text = line.trim();
-        if (shown.has(text)) return false;
-        if (!/^"(?:schemaVersion"|page": "\/"|phrase": "(?:button|text), Add to cart)/.test(text)) return false;
-        shown.add(text);
-        return true;
-      },
-    });
-    if (cli.code !== 3) throw new Error(`Expected a report with a failed page, got exit ${cli.code}`);
+    const cli = await a.terminal(compareCommand, { fontSize: 22, max: 14, type: false });
+    if (!cli.output.includes('now unreachable by keyboard')) throw new Error('The JSON did not contain the keyboard change.');
 
     await sentence(1, .45);
     await summary(a, /^Open report$/).click();
@@ -210,6 +213,5 @@ export default {
     await a.unzoom();
     await at(14.3);
     await a.click('#play-change');
-    await zoomCaptions(a, 1.26);
   },
 };
