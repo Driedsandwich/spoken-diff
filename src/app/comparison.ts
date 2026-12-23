@@ -149,11 +149,11 @@ function showBefore(container: HTMLElement, before: string, after: string): void
     }
   }
   if (hasLoss) {
-    const label = element('span', 'Lost words');
+    const label = element('span', 'No longer announced');
     label.className = 'loss-label';
     label.setAttribute('aria-hidden', 'true');
     const words = Array.from(line.querySelectorAll('del'), token => token.textContent).join(' ');
-    const spokenLabel = element('span', `Lost words: ${words}.`);
+    const spokenLabel = element('span', `No longer announced: ${words}.`);
     spokenLabel.className = 'sr-only';
     container.replaceChildren(label, line, spokenLabel);
   } else {

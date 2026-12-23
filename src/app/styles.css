@@ -153,6 +153,9 @@ main.shell { padding-block: 16px 28px; }
 .page-controls { margin-inline-start: 8px; padding-inline-start: 16px; border-inline-start: 1px solid var(--rule); }
 .page-controls > span { color: var(--muted); font-weight: 600; margin-inline-end: 4px; }
 
+.page-controls button, .capture-controls button { background: var(--paper); color: var(--ink); border-color: var(--edge); }
+.page-controls button:not(:disabled):hover, .capture-controls button:hover { background: var(--ground); }
+
 button.primary {
   display: inline-flex;
   align-items: center;
@@ -289,17 +292,21 @@ del { text-decoration-thickness: 2px; }
   padding: 9px 12px 11px;
   border: 0;
   border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
   text-align: start;
 }
 
-.change-strip span { color: #dedede; font-weight: 500; }
+.change-strip span { color: var(--muted); font-weight: 500; }
 .change-strip strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.change-strip button[aria-pressed=true] { background: var(--button-hover); box-shadow: inset 0 -4px var(--paper); }
+.change-strip button:not(:disabled):hover { background: var(--ground); }
+.change-strip button[aria-pressed=true] { background: var(--caption); color: var(--paper); box-shadow: inset 0 -4px var(--speaking); }
+.change-strip button[aria-pressed=true] span { color: #dedede; }
 .change-strip button:focus-visible { z-index: 1; }
 
 .report-detail { margin-top: 8px; border-top: 1px solid var(--rule); }

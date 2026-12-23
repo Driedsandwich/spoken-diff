@@ -55,7 +55,7 @@ it('opens the built viewer under a subfolder and works without requests after lo
     const startupRequests = requests.length;
     await context.setOffline(true);
     await page.locator('#status').filter({ hasText: '5 grouped findings, 4 high severity, from 7 raw findings.' }).waitFor();
-    await page.getByRole('heading', { name: '921,600 pixels match', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'All 921,600 pixels match', exact: true }).waitFor();
     await page.getByText('5 spoken changes', { exact: true }).waitFor();
     const screenshots = page.getByRole('img', { name: /Screenshot of the (before|after) page/u });
     await expect.poll(() => screenshots.evaluateAll(images =>
@@ -143,7 +143,7 @@ it('opens the built viewer under a subfolder and works without requests after lo
     await visual.focus();
     await visual.press('Space');
     await page.locator('#status').filter({ hasText: 'No findings in the captured data. See page notes.' }).waitFor();
-    await page.getByRole('heading', { name: /^[\d,]+ pixels differ\. [\d,]+ pixels match\.$/u }).waitFor();
+    await page.getByRole('heading', { name: /^[\d,]+ of [\d,]+ pixels differ$/u }).waitFor();
     await page.getByText('0 spoken changes', { exact: true }).waitFor();
     expect(await playChange.isDisabled()).toBe(true);
     for (const side of ['Before', 'After']) {

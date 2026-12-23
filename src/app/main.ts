@@ -91,10 +91,10 @@ function showPage(page: PageView): void {
   visual.hidden = !page.pixels;
   if (page.pixels) {
     const { matching, different } = page.pixels;
-    const match = `${matching.toLocaleString('en-US')} ${matching === 1 ? 'pixel matches' : 'pixels match'}`;
+    const total = (matching + different).toLocaleString('en-US');
     visual.textContent = different
-      ? `${different.toLocaleString('en-US')} ${different === 1 ? 'pixel differs' : 'pixels differ'}. ${match}.`
-      : match;
+      ? `${different.toLocaleString('en-US')} of ${total} pixels differ`
+      : `All ${total} pixels match`;
   }
   const spoken = page.findings.filter(finding => finding.parts.some(change => change.sequence === 'reading'
     && (change.kind === 'order moved' || change.before?.phrase !== change.after?.phrase))).length;
