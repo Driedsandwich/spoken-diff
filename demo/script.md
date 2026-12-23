@@ -31,7 +31,7 @@
 ## S03: A button became plain text
 - Seconds: 24
 - Narration:
-  Someone replaced the button with a styled div. A mouse still works. The word button is gone, and the Tab key no longer stops there. Comparing the two pictures would not show it.
+  Someone replaced the button with a styled div. Clicking still works. The spoken word button is gone, and the Tab key skips it. Comparing the two pictures would not show it.
 - On-screen text:
   <button> → <div> / Tab no longer stops here
 - Sources:
@@ -43,7 +43,7 @@
 ## S04: One edit, five changes in speech
 - Seconds: 26
 - Narration:
-  The tool opens both versions in Chromium, reads what the browser gives to assistive technology, and presses Tab through the page. Here it lists five changes. An image and a field lost their names, and a heading moved down two levels.
+  The tool opens both versions in Chromium, reads what the browser gives to assistive technology, and tabs through the page. Here it lists five changes. An image and a field lost their names, and a heading moved down two levels.
 - On-screen text:
   5 changes
 - Sources:
@@ -55,7 +55,7 @@
 ## S05: It runs where the review happens
 - Seconds: 24
 - Narration:
-  It runs from the command line and prints JSON, so a coding agent can check its own edit. If a page fails to load or a script was blocked, the report says so instead of saying nothing changed.
+  It runs from the command line and prints JSON, so a coding agent can check its own edit. If a page fails to load or a script is blocked, the report says so instead of reporting no change.
 - On-screen text:
   node src/cli.ts compare … --json
 - Sources:
